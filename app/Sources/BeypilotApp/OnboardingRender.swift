@@ -22,14 +22,14 @@ enum OnboardingRender {
         var setup: (AppState) -> Void = { _ in }
     }
 
-    /// `--shot onboarding-<name>`; the old seven-page names still work.
+    /// `--shot onboarding-<name>`, named after the pages.
     nonisolated static func step(named n: String) -> OnboardingStep {
         switch n {
         case "share": return .share
         case "permissions": return .permissions
         case "voice": return .voice
-        case "modes", "try", "practice": return .practice
-        default: return .agent  // "", "agent", "model"
+        case "practice": return .practice
+        default: return .agent  // "", "agent"
         }
     }
 
