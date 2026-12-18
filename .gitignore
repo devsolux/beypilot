@@ -1,0 +1,46 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+.env.*
+!.env.example
+*.log
+runs/
+.scratch/
+.tools/
+clients/windows/packaging/out/
+.DS_Store
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+*.sqlite
+
+# Tool caches and coverage (coverage data normally goes to .scratch/coverage)
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Installers: built into dist/ and .scratch/, published only by the Release workflow
+*.dmg
+*.msi
+*.AppImage
+
+# Signing material and keys (make app keeps its identity outside the repository)
+*.p12
+*.pem
+*.key
+*.keychain-db
+
+# Editors and other operating systems
+.idea/
+.vscode/
+*.swp
+*~
+Thumbs.db
+
+# Personal agent settings (CLAUDE.md and AGENTS.md are shared)
+CLAUDE.local.md
+.claude/settings.local.json

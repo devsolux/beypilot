@@ -1,0 +1,65 @@
+# Git hooks: the local gate that stands in for hosted CI (install: make hooks).
+#   pre-commit  fast checks on every commit (seconds)
+#   pre-push    make ci: every test, Rust, Swift, security and audit (minutes)
+# Every hook calls a make target, so the hooks, make ci and a run by hand use
+# the same pinned tools (.tools/, scripts/ci/tools.sh) and the same settings.
+# No hook downloads code from a hook repository. Skip one hook once with
+# SKIP=<id> git commit (or git push); the hook still runs in make ci.
+minimum_pre_commit_version: "4.0.0"
+default_install_hook_types: [pre-commit, pre-push]
+default_stages: [pre-commit]
+fail_fast: true
+
+repos:
+  - repo: local
+    hooks:
+      - id: version
+        name: version (every copy matches pyproject.toml)
+        entry: make -s version-check
+        language: system
+        pass_filenames: false
+        always_run: true
+
+      - id: secrets
+        name: secrets (gitleaks, staged changes)
+        entry: make -s hook-secrets
+        language: system
+        pass_filenames: false
+        always_run: true
+
+      - id: style
+        name: style (ruff check, ruff format, cargo fmt)
+        entry: make -s ci-style
+        language: system
+        pass_filenames: false
+        files: \.(py|pyi|rs|toml)$
+
+      - id: workflows
+        name: workflows (actionlint, zizmor, release-only policy)
+        entry: make -s ci-workflows
+        language: system
+        pass_filenames: false
+        files: ^(\.github/|Makefile$|scripts/ci/)
+
+      - id: leaks
+        name: leaks (machine paths, personal emails)
+        entry: make -s ci-leaks
+        language: system
+        pass_filenames: false
+        always_run: true
+
+      - id: conflicts
+        name: conflict markers
+        entry: make -s ci-conflicts
+        language: system
+        pass_filenames: false
+        always_run: true
+
+      - id: ci
+        name: make ci (tests, Rust, Swift, security, trivy, audit)
+        entry: make ci
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]
+        verbose: true

@@ -1,0 +1,28 @@
+# Beypilot
+
+> Beypilot is a free, open-source (MIT) voice and screen agent for Mac, Windows and Linux. You talk to your computer and it sees the screen and acts (clicks, types, scrolls) in your apps, with any model: OpenAI, Anthropic, Google Gemini, OpenRouter, your ChatGPT plan or a local model (Ollama, LM Studio).
+
+Repository: https://github.com/devsolux/beypilot
+Website: https://devsolux.github.io/beypilot/
+Latest release: https://github.com/devsolux/beypilot/releases/latest
+License: MIT
+
+## Facts
+
+- Free and open source (MIT). You pay only your own model provider, use your ChatGPT plan, or pay nothing with a local model.
+- Platforms: Mac, Windows and Linux. Every release ships a Mac app (macOS 14 or later, Apple silicon), a Windows x64 installer (Beypilot-windows-x64.msi) and a Linux x86_64 AppImage (Beypilot-linux-x86_64.AppImage, X11 and Wayland), each with its brain built in. Windows and Linux are previews. The Mac and Windows downloads are not signed yet; the one-line installer (curl -fsSL https://devsolux.github.io/beypilot/install.sh | sh, Mac and Linux) checks the download against SHA256SUMS.
+- How it works: it streams the screen and your voice, starts acting while you are still talking, and a planner model writes one command per line. Each line passes a safety gate on your computer before it runs. Touching the mouse or keyboard pauses it; Esc twice stops everything.
+- Models: OpenAI, Anthropic, Google Gemini, OpenRouter, your ChatGPT plan, or local with Ollama or LM Studio. On first launch Beypilot picks the best working model from its public benchmark (BENCHMARKS.md); a model you choose always wins.
+- Modes: Dry-run (shows what it would do, clicks nothing), Guide (explains, points and draws, never acts), Background (acts inside an app while your pointer stays put) and Drive (uses the pointer and keyboard, only once you allow it).
+- Voice: push to talk, with a speech model on your computer as the fallback. Live voice (opt-in) listens while it talks: talk over it and it stops; say "stop" and the work stops.
+- Safety: a confirmation before sending messages, deleting, buying or paying, enforced in code on your computer. Quitting an app and closing a window or tab always ask.
+- Agents: an MCP server lets Claude Code, Codex and Cursor drive it through the same safety gate.
+- Privacy: Beypilot sends screen frames, your voice while you talk to it, and the button and field names of the app it works in, only to the providers you pick, and names them before the first frame. Private mode limits capture to one app. Password fields are never read. No telemetry. With a local planner, the local decision model and typed requests, nothing leaves your computer.
+
+## Sections
+
+- [How it works](https://devsolux.github.io/beypilot/#how)
+- [Features](https://devsolux.github.io/beypilot/#features)
+- [Privacy](https://devsolux.github.io/beypilot/#privacy)
+- [Install](https://devsolux.github.io/beypilot/#install): Mac DMG or one-line installer, Windows MSI, Linux AppImage.
+- [FAQ](https://devsolux.github.io/beypilot/#faq)

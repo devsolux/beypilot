@@ -1,0 +1,28 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [1.0.0] - 2026-12-18
+
+First release.
+
+### Added
+
+- Mac app in the menu bar (macOS 14 or later on Apple silicon), with previews for Windows (x64 MSI) and Linux (x86_64 AppImage, X11 and Wayland).
+- Four modes: Dry-run, Guide, Background and Drive. Setup, the Demo model and the command line start in Dry-run; Drive must be allowed in Settings first.
+- Instant commands that run without a model: scrolling, switching tabs, zooming, typing quoted text, and on Mac opening apps, folders and sites.
+- Your choice of model: OpenAI, Anthropic, Google Gemini, OpenRouter or DeepSeek with your own API key, a ChatGPT plan through the Codex command-line tool, a local model in Ollama, or the scripted Demo with no account.
+- Voice input in German by default, plus Turkish, English, Spanish, French, Italian and other languages, with speech models that run on your computer (Parakeet, Canary, Whisper).
+- Spoken replies with the Mac system voice or the OpenAI voice.
+- Live mode (preview) for a continuous conversation, with Google Gemini Live by default.
+- Notes for one app, sent with tasks for that app.
+- Safety checks on your computer for every proposed action: Esc twice to stop, confirmations before sending, deleting, paying or entering credentials, password-field masking on Mac, Private mode, and a consent screen that names every service before your screen is shared.
+- The `beypilot` command line (`run`, `serve`, `doctor`) and an MCP server (`beypilot mcp`) that lets other agents request screenshots, start tasks and send commands.
+
+[Unreleased]: https://github.com/devsolux/beypilot/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/devsolux/beypilot/releases/tag/v1.0.0

@@ -1,0 +1,149 @@
+[build-system]
+requires = ["setuptools==84.2.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "beypilot"
+version = "1.0.0"
+description = "Open-source voice and screen agent for Mac, Windows and Linux that clicks, types and scrolls in your apps, with any model"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.13"
+authors = [{ name = "Devsolux" }]
+classifiers = [
+  "Operating System :: MacOS :: MacOS X",
+  "Operating System :: Microsoft :: Windows",
+  "Programming Language :: Python :: 3",
+  "License :: OSI Approved :: MIT License",
+]
+# Exact pins on purpose: this tool injects input into your computer, so the
+# dependency set is fixed and reviewed. Bump deliberately.
+dependencies = [
+  # MCP SDK 2 and its runtime dependencies. mcp-types is exact-pinned to the
+  # SDK's own version. opentelemetry-api is the no-op tracing API: with no
+  # OpenTelemetry SDK configured (Beypilot never configures one) it records
+  # nothing and adds nothing to outbound requests. httpx2, httpcore2 and
+  # truststore are the SDK's HTTP stack; the providers keep using httpx.
+  "mcp==2.3.0",
+  "mcp-types==2.3.0",
+  # mcp's Windows-only dependency; pinned so the MSI's hash lock
+  # (scripts/brain-lock-windows.txt) holds every wheel it installs.
+  "pywin32==312; sys_platform == 'win32'",
+  "annotated-types==0.8.0",
+  "attrs==26.1.0",
+  "cffi==2.1.1",
+  "pycparser==3.12",
+  "click==8.5.1",
+  "cryptography==51.0.1",
+  "httpcore2==2.18.1",
+  "httpx2==2.18.1",
+  "jsonschema==4.26.0",
+  "jsonschema-specifications==2025.9.1",
+  "opentelemetry-api==1.46.2",
+  "pydantic==2.14.4",
+  "pydantic-core==2.50.5",
+  "pyjwt==2.15.1",
+  "python-multipart==0.0.36",
+  "referencing==0.37.0",
+  "rpds-py==2026.9.1",
+  "sse-starlette==4.0.1",
+  "starlette==1.10.0",
+  "truststore==0.10.5",
+  "typing-inspection==0.4.5",
+  "uvicorn==0.58.0",
+
+  "httpx==0.29.0",
+  "anyio==4.16.0",
+  "certifi==2026.11.20",
+  "h11==0.16.0",
+  "httpcore==1.0.9",
+  "idna==3.22",
+  "typing-extensions==4.16.0",
+  "websockets==17.4",
+  # Live: websockets needs this adapter when the OS selects a SOCKS proxy.
+  "python-socks==3.2.2",
+  # Dexter pointer lane: the dexter-server wire format is msgpack.
+  "msgpack==1.2.4",
+  "pillow==13.0.0",
+  "mss==10.2.0",
+  "pyobjc-core==13.1; sys_platform == 'darwin'",
+  "pyobjc-framework-Cocoa==13.1; sys_platform == 'darwin'",
+  "pyobjc-framework-Quartz==13.1; sys_platform == 'darwin'",
+  "pyobjc-framework-ScreenCaptureKit==13.1; sys_platform == 'darwin'",
+  "pyobjc-framework-ApplicationServices==13.1; sys_platform == 'darwin'",
+  "pyobjc-framework-AVFoundation==13.1; sys_platform == 'darwin'",
+  "pyobjc-framework-CoreMedia==13.1; sys_platform == 'darwin'",
+  "pyobjc-framework-CoreAudio==13.1; sys_platform == 'darwin'",
+  "pyobjc-framework-CoreText==13.1; sys_platform == 'darwin'",
+]
+
+[project.optional-dependencies]
+# Live microphone input. Not needed for --voice-file.
+voice = ["sounddevice==0.5.6"]
+# On-device speech-to-text (audio/local_speech.py). Not in the default
+# dependencies: Beypilot.dmg's brain ships with these pins (hashed in
+# scripts/brain-lock.txt) and install.sh adds them. Nothing installs them at
+# runtime. onnx-asr has the preprocessing and decoding of each model family.
+# ONNX Runtime's Mac wheels need macOS 14, the release Beypilot needs too.
+local-stt = [
+  "onnx-asr==0.13.0",
+  "onnxruntime==1.32.0",
+  "numpy==2.5.5",
+  "flatbuffers==26.12.11",
+  "protobuf==7.37.0",
+  "packaging==26.4",
+]
+# coverage: the CI gate's coverage floor (make ci-python); no dependencies of its own.
+dev = ["pytest==9.2.0", "iniconfig==2.3.1", "packaging==26.4", "pluggy==1.7.0", "pygments==2.21.0",
+       "colorama==0.4.6; sys_platform == 'win32'", "coverage==7.18.0"]
+
+[project.scripts]
+beypilot = "beypilot.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+# tested_models.json: the providers catalog. update_keys.json: public keys that
+# sign the update manifest (design: src/beypilot/update.py).
+beypilot = ["tested_models.json", "update_keys.json", "model_picks.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+# CI gate (make ci, docs in CONTRIBUTING.md). Ruff runs on every Python file in
+# the repo; files ignored by git are skipped.
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+
+[tool.ruff.lint]
+# Correctness first: syntax and runtime errors, undefined and unused names,
+# likely bugs (bugbear) and invalid characters, plus the syntax of the Python
+# the project targets (pyupgrade: no pre-3.13 forms). Style is ruff format's job.
+select = ["E4", "E7", "E9", "F", "B", "PLE", "UP"]
+# zip() without strict= is fine here: every zip in this code pairs lists built together.
+# E741 (a variable named `l`) is style, not a bug.
+ignore = ["B905", "E741"]
+
+[tool.ruff.format]
+line-ending = "lf"
+
+# Type check in report-only mode (make ci-types prints the count, never fails)
+# until the count reaches zero; then make ci-lint runs it as a gate.
+[tool.mypy]
+python_version = "3.13"
+files = ["src/beypilot"]
+ignore_missing_imports = true
+warn_unused_configs = true
+
+[tool.coverage.run]
+source = ["beypilot"]
+branch = false
+data_file = ".scratch/coverage/.coverage"
+
+[tool.coverage.report]
+precision = 2
+show_missing = false
+skip_covered = true

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Beypilot
+Comment=Talk to your computer: it clicks, types and scrolls in your apps
+Exec=beypilot
+Icon=beypilot
+Terminal=true
+Categories=Utility;

@@ -1,0 +1,21 @@
+[package]
+name = "beypilot-gate"
+description = "Beypilot brain safety gate in Rust: deny text and key-combination rules, verdict for verdict with the Python gate"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+beypilot-lines.workspace = true
+beypilot-pycompat.workspace = true
+regex.workspace = true
+fancy-regex.workspace = true
+
+[dev-dependencies]
+serde.workspace = true
+serde_json.workspace = true

@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://devsolux.github.io/beypilot/sitemap.xml
