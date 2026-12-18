@@ -1,7 +1,8 @@
 @echo off
-rem Beypilot (the Start menu entry): start the bundled brain in its own window
-rem unless one already answers, then ask for tasks and run each one with the
-rem Windows client in its default mode, dry-run: nothing is clicked or typed.
+rem Beypilot (the Start menu entry): start the bundled brain in its own window,
+rem then ask for tasks and run each one with the Windows client in its default
+rem mode, dry-run: nothing is clicked or typed. A brain this launch did not
+rem start is never used: it cannot prove it is the user's.
 rem No program of its own: cmd.exe runs this, and the brain runs through
 rem beypilot-brain.cmd (python.exe -I -B).
 setlocal EnableExtensions DisableDelayedExpansion
@@ -27,13 +28,14 @@ set "BEYPILOT_OWNER_BRAIN="
 if not exist "%CLIENT%" goto no_client
 "%CLIENT%" --fake >nul 2>&1
 set "CODE=%errorlevel%"
-if "%CODE%"=="0" goto ready
+rem 0: a brain without an owner token answers (started by hand, or another
+rem account's). It cannot prove it is the user's: share nothing with it.
+if "%CODE%"=="0" goto not_ours
 rem 3: another Beypilot's brain answers and serves only the Beypilot that
 rem started it. A second brain could not get the port: say so instead.
 if "%CODE%"=="3" goto other_beypilot
 if not "%CODE%"=="1" goto client_failed
-rem No brain answers: start one, but only when its files are there. A brain
-rem that already answers needs none of them.
+rem No brain answers: start one, but only when its files are there.
 set "MISSING=%HERE%beypilot-brain.cmd"
 if not exist "%MISSING%" goto missing
 set "MISSING=%HERE%brain\python\python.exe"
@@ -63,6 +65,12 @@ exit /b 1
 echo Beypilot is already running: its brain serves only the Beypilot that
 echo started it. Close the "Beypilot brain" window on the taskbar (and the
 echo other Beypilot window), then start Beypilot again.
+goto stop
+
+:not_ours
+echo A Beypilot brain this launch did not start is already running (one
+echo started by hand with beypilot-brain.cmd, or another account's), so
+echo Beypilot sent it nothing. Close it, then start Beypilot again.
 goto stop
 
 :no_token

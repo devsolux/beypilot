@@ -218,6 +218,7 @@ fn xvfb_end_to_end() {
         assert_eq!(real.target, Some(target), "--private resolved to the fixture");
         let args = Args {
             brain: format!("ws://127.0.0.1:{port}/v1/session"),
+            brain_named: true,
             text: Some("show me a dry run".into()),
             mode: Mode::DryRun,
             private: Some("beypilot-fixture".into()),

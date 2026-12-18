@@ -127,10 +127,14 @@ Windows client's own start) gives it a fresh 32-byte token in
 `BEYPILOT_OWNER_BRAIN` naming that brain's URL. The client proves the token
 with HMAC-SHA256 over a fresh nonce in `session.create` and stops with "brain
 not verified" before any frame unless the brain proves it back in
-`session.created` (the Mac app's handshake, `core/src/owner.rs`). A brain the
-launch did not start is used but named: "brain not verified: this launch did
-not start the brain". The Windows client starts its brain on the next free
-port when another program (not a Beypilot brain) holds the asked one.
+`session.created` (the Mac app's handshake, `core/src/owner.rs`). A Beypilot
+brain the launch did not start cannot prove itself, and another account on
+the computer may run one to receive the screen, so it is not used: the run
+stops before anything is shared, and AppRun exits 3 as for another Beypilot.
+Only a brain the user names with `--brain URL` is used as it is, named "brain
+not verified: this launch did not start the brain". The Windows client starts
+its brain on the next free port when another program (not a Beypilot brain)
+holds the asked one.
 `BEYPILOT_OWNER_BRAIN` names the brain the token is for, so a token in the
 environment is never offered to a brain at another address. Until the proof
 matches, the client acts on nothing the brain sends. A brain started with a

@@ -24,7 +24,13 @@ from pathlib import Path
 state = Path(os.environ["TEST_APPDIR"])
 role = sys.argv[1]
 if role == "probe":
-    sys.exit(0 if (state / "brain.ready").exists() and not os.environ.get("TEST_STARTUP") else 1)
+    # busy-PORT: another program listens there; the brain listens once ready.
+    port = sys.argv[-1]
+    ours = (state / "brain.ready").exists() and (state / "brain.port").read_text() == port
+    taken = (state / f"busy-{port}").exists()
+    sys.exit(0 if taken or (ours and not os.environ.get("TEST_STARTUP")) else 1)
+if role == "brain":
+    (state / "brain.port").write_text("8765")  # serve's default port
 
 def stop(*_):
     (state / f"{role}.stopped").touch()
@@ -33,6 +39,7 @@ def stop(*_):
 signal.signal(signal.SIGTERM, stop)
 (state / f"{role}.pid").write_text(str(os.getpid()))
 (state / f"{role}.token").write_text(os.environ.get("BEYPILOT_OWNER_TOKEN", ""))
+(state / f"{role}.args").write_text(" ".join(sys.argv[2:]))
 (state / f"{role}.ready").touch()
 if role == "client" and os.environ.get("TEST_EXIT"):
     (state / "client.input").write_text(sys.stdin.read())
@@ -47,9 +54,9 @@ def appdir(tmp_path):
     (tmp_path / "child.py").write_text(CHILD)
     command = f"exec {shlex.quote(sys.executable)} {shlex.quote(str(tmp_path / 'child.py'))}"
     # The Python stand-in: the brain, a fixed owner token, or the port probe.
-    brain_case = f"*beypilot.cli*) {command} brain ;;"
+    brain_case = f'*beypilot.cli*) {command} brain "$@" ;;'
     token_case = f"*secrets*) echo {'0' * 64} ;;"
-    python = f'case "$*" in {brain_case} {token_case} *) {command} probe ;; esac'
+    python = f'case "$*" in {brain_case} {token_case} *) {command} probe "$@" ;; esac'
     for name, script in (
         ("python/bin/python3", python),
         ("usr/bin/beypilot-linux", f'{command} client "$@"'),
@@ -112,17 +119,39 @@ def test_apprun_gives_the_brain_it_starts_and_the_client_one_owner_token(appdir)
     assert (appdir / "client.token").read_text() == token
 
 
-def test_apprun_attaches_to_a_running_brain_by_exec(appdir):
-    (appdir / "brain.ready").touch()  # the probe now sees a brain listening
+def test_apprun_never_uses_a_brain_it_did_not_start(appdir):
+    """Something already listens on 8765: another Beypilot, a brain started
+    by hand, or one another account runs to receive the screen. None can
+    prove it is this launch's, so nothing starts and nothing is shared; exit
+    3 as for another Beypilot, with the way to name a brain of your own."""
+    (appdir / "busy-8765").touch()
+    result = subprocess.run(
+        [appdir / "AppRun", "--text", "hi"],
+        env={**os.environ, "TEST_APPDIR": str(appdir), "TEST_EXIT": "0"},
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=5,
+    )
+    assert result.returncode == 3
+    assert not (appdir / "brain.pid").exists() and not (appdir / "client.pid").exists()
+    assert "Port 8765 is already in use" in result.stderr
+    assert "--brain ws://127.0.0.1:8765/v1/session" in result.stderr
+
+
+def test_apprun_attaches_by_exec_only_to_a_brain_the_user_names(appdir):
+    """--brain URL is the user's own brain (one started by hand): the client
+    runs in AppRun's place, with no token, and says it is not verified."""
+    url = "ws://127.0.0.1:9000/v1/session"
     result = subprocess.Popen(
-        [appdir / "AppRun"],
+        [appdir / "AppRun", "--brain", url],
         env={**os.environ, "TEST_APPDIR": str(appdir), "TEST_EXIT": "0", "BEYPILOT_OWNER_TOKEN": "stale" * 8},
         stdin=subprocess.DEVNULL,
     )
     assert result.wait(timeout=5) == 0
     assert (appdir / "client.pid").read_text() == str(result.pid)
     assert not (appdir / "brain.pid").exists()
-    # A brain this script did not start gets no token: the client says it is not verified.
+    assert (appdir / "client.args").read_text() == f"--brain {url}"
     assert (appdir / "client.token").read_text() == ""
 
 

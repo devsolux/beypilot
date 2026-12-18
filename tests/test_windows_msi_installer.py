@@ -217,10 +217,10 @@ def test_the_launcher_starts_the_brain_once_and_runs_tasks_in_dry_run():
     body = "\n".join(lines)
     # Start the brain only when no brain answers the connection check. The
     # check runs on fake backends: no input hooks, no screen frame, and no
-    # sharing notice the user would never see (output goes to nul). Only exit
-    # 0 is ready and only 1 starts a brain; any other code, negative ones
-    # included, stops (see the cmd.exe run below).
-    assert '"%CLIENT%" --fake >nul 2>&1\nset "CODE=%errorlevel%"\nif "%CODE%"=="0" goto ready' in body
+    # sharing notice the user would never see (output goes to nul). Only 1
+    # starts a brain; 0 (a brain this launch did not start answers) and any
+    # other code, negative ones included, stop (see the cmd.exe run below).
+    assert '"%CLIENT%" --fake >nul 2>&1\nset "CODE=%errorlevel%"\nif "%CODE%"=="0" goto not_ours' in body
     assert 'if not "%CODE%"=="1" goto client_failed' in body
     assert "if not errorlevel 1 goto ready" not in body, "a negative code is not ready"
     assert '"%CLIENT%" --fake >nul 2>&1 && goto ready' in body
@@ -319,10 +319,9 @@ def test_the_launcher_stops_when_the_client_fails_and_never_says_ready(tmp_path)
     assert code == 0 and started
     stopped(run([1], brain=False), "Free fall (x86) & co\\beypilot-brain.cmd")
     stopped(run([1], python=False), "Free fall (x86) & co\\brain\\python\\python.exe")
-    # Unchanged: a brain that answers is reused without its files; one that
-    # starts is waited for, through a crash on a retry; 61 probes then stop.
-    code, out, probes, started = run([0], brain=False, python=False)
-    assert code == 0 and "Beypilot is ready" in out and "TASK-PROMPT" in out and probes == 1 and not started
+    # A brain this launch did not start (no owner token) is never used.
+    stopped(run([0], brain=False, python=False), "did not start is already running", "sent it nothing")
+    # One that starts is waited for, through a crash on a retry; 61 probes then stop.
     code, out, probes, started = run([1, -1073741819])
     assert code == 0 and "Beypilot is ready" in out and probes == 3 and started
     code, out, probes, started = run([], default=1)

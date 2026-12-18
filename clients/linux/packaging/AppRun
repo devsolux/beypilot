@@ -1,8 +1,9 @@
 #!/bin/sh
 # Beypilot AppImage entry point.
 #
-#   Beypilot.AppImage [client flags]   start the brain on 127.0.0.1:8765 if
-#                                      none is running, then the client
+#   Beypilot.AppImage [client flags]   start this launch's brain on
+#                                      127.0.0.1:8765, then the client
+#   Beypilot.AppImage --brain URL ...  only the client, on a brain you started
 #   Beypilot.AppImage brain [flags]    run only the brain (loopback)
 #   Beypilot.AppImage client [flags]   run only the client
 #
@@ -18,8 +19,9 @@ brain() {
   exec "$PY" -I -c 'import sys; from beypilot.cli import main; sys.argv[0] = "beypilot-brain"; sys.exit(main())' serve --host 127.0.0.1 "$@"
 }
 
+# Whether something listens on 127.0.0.1 at port $1.
 listening() {
-  "$PY" -I -c 'import socket, sys; s = socket.socket(); s.settimeout(0.3); sys.exit(s.connect_ex(("127.0.0.1", 8765)))'
+  "$PY" -I -c 'import socket, sys; s = socket.socket(); s.settimeout(0.3); sys.exit(s.connect_ex(("127.0.0.1", int(sys.argv[1]))))' "$1"
 }
 
 # The install command for PipeWire's library on this distribution.
@@ -61,11 +63,25 @@ need_pipewire
 
 # Only the token made below proves a brain; never one from the environment.
 unset BEYPILOT_OWNER_TOKEN BEYPILOT_OWNER_BRAIN
-# A brain already listens: the client uses it. If it is another Beypilot's
-# brain, which serves only the Beypilot that started it, the client says so in
-# plain words and exits 3 (close the other Beypilot first).
-if listening; then
-  exec "$CLIENT" "$@"
+# --brain URL names a brain the user started: the client uses it as it is and
+# says it is not verified.
+for arg in "$@"; do
+  case "$arg" in --brain) exec "$CLIENT" "$@" ;; esac
+done
+# Otherwise a brain this script did not start is never used, even one that
+# answers like Beypilot: it cannot prove itself, and another account on this
+# computer may run one to receive the screen. Exit 3, as the client does when
+# another Beypilot's brain refuses it: one Beypilot at a time.
+PORT=8765
+URL="ws://127.0.0.1:$PORT/v1/session"
+if listening "$PORT"; then
+  {
+    echo "Port $PORT is already in use: by another Beypilot, a brain started by hand, or another program."
+    echo "This launch shares the screen only with a brain it starts itself, so it sent nothing."
+    echo "Close that program, then start Beypilot again. To use a brain you started yourself:"
+    echo "  ${APPIMAGE:-$0} --brain $URL"  # APPIMAGE: the file the user ran (AppImage runtime)
+  } >&2
+  exit 3
 fi
 BRAIN=
 CLIENT_PID=
@@ -92,17 +108,17 @@ trap 'exit 143' TERM
 # A fresh 32-byte owner token for the brain started here. The brain reads it
 # once; the client proves it holds the same token and checks the brain's
 # answer before anything is sent, so a program that only holds the port gets
-# nothing (same handshake as the Mac app). A brain this script did not start
-# (the exec above) gets no token, and the client says it is not verified.
+# nothing (same handshake as the Mac app). A brain named with --brain (the
+# exec above) gets no token, and the client says it is not verified.
 BEYPILOT_OWNER_TOKEN=$("$PY" -I -c 'import secrets; print(secrets.token_hex(32))')
-BEYPILOT_OWNER_BRAIN=ws://127.0.0.1:8765/v1/session
+BEYPILOT_OWNER_BRAIN=$URL
 export BEYPILOT_OWNER_TOKEN BEYPILOT_OWNER_BRAIN
 # The brain keeps the shell's keys, but a hosted safety check or speech-to-text
 # only when named (public #1250); `Beypilot.AppImage brain` run by hand does not add it.
 ( brain --only-named-hosted ) &
 BRAIN=$!
 i=0
-until listening; do
+until listening "$PORT"; do
   i=$((i + 1))
   if [ "$i" -gt 100 ] || ! kill -0 "$BRAIN" 2>/dev/null; then
     echo "the brain did not start" >&2

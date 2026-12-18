@@ -155,9 +155,12 @@ and `beypilot-windows` both work by name in a new terminal (public #1105).
   confirmation reply), and without it the run stops with "brain not
   verified" before any frame. The token never crosses the socket. If another
   program (not a Beypilot brain) holds the asked port, the client starts its
-  brain on the next free one, up to 10 ports on. A brain started by hand
-  (`beypilot-brain.cmd`, no token) is used as it is, and the run prints
-  "brain not verified: this launch did not start the brain".
+  brain on the next free one, up to 10 ports on. A Beypilot brain this
+  launch did not start (one started by hand with `beypilot-brain.cmd`, or
+  another account's) cannot prove itself, so the run stops before anything
+  is shared and says how to close it. To use a brain you started yourself,
+  name it: `beypilot-windows --brain ws://127.0.0.1:8765/v1/session ...`; the
+  run then prints "brain not verified: this launch did not start the brain".
 
 - **A second launch.** A brain started with a token serves only the
   Beypilot that started it. A second Start menu launch, or
@@ -191,7 +194,8 @@ and `beypilot-windows` both work by name in a new terminal (public #1105).
   entry "Beypilot" (all users) runs `beypilot.cmd`. It first says that the
   Windows preview plans each task and shows what it would do, and does not
   click or type yet. It starts the brain in its own minimized window through
-  `beypilot-brain.cmd`, unless a brain already answers. It waits up to a
+  `beypilot-brain.cmd`; if a brain it did not start already answers, it says
+  so and stops without sharing anything. It waits up to a
   minute for the connection check to pass (`beypilot-windows --fake` with no
   task: fake backends, so the check installs no input hooks and captures no
   screen), then asks for tasks and runs each one with `beypilot-windows` in

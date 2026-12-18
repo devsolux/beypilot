@@ -25,6 +25,9 @@ use crate::transport::{Transport, WsTransport};
 #[derive(Debug, Clone, PartialEq)]
 pub struct Args {
     pub brain: String,
+    /// The user gave --brain: a brain they started themselves may be used
+    /// as it is, unverified. Otherwise only a brain this launch starts.
+    pub brain_named: bool,
     pub text: Option<String>,
     pub mode: Mode,
     pub private: Option<String>,
@@ -38,6 +41,7 @@ pub struct Args {
 pub fn parse_args(args: &[String]) -> Result<Args, String> {
     let mut a = Args {
         brain: DEFAULT_BRAIN_URL.into(),
+        brain_named: false,
         text: None,
         mode: Mode::DryRun,
         private: None,
@@ -49,7 +53,10 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
     while let Some(flag) = it.next() {
         let mut value = || it.next().cloned().ok_or(format!("{flag} needs a value"));
         match flag.as_str() {
-            "--brain" => a.brain = value()?,
+            "--brain" => {
+                a.brain = value()?;
+                a.brain_named = true;
+            }
             "--text" => a.text = Some(value()?),
             "--mode" => a.mode = Mode::parse(&value()?).ok_or("mode is dry-run, background, guide or drive")?,
             "--private" => a.private = Some(value()?),

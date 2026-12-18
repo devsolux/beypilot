@@ -209,14 +209,22 @@ const PROBE_WAIT: Duration = Duration::from_secs(1);
 /// that brain must prove it. Otherwise,
 /// in an install, start the bundled brain with a fresh owner token when
 /// nothing listens at `url`, or on the next free port when another program
-/// (not a Beypilot brain) holds it. A Beypilot brain someone else runs is
-/// used as it is, unverified. Outside an install nothing is started.
-pub fn ensure(url: &str, exe: &Path, wait: Duration) -> Result<Ensured, String> {
-    ensure_with(url, exe, wait, owner::from_env(url))
+/// (not a Beypilot brain) holds it. A Beypilot brain this launch did not
+/// start is used, unverified, only when the user named it (`named`: --brain);
+/// otherwise the run stops before anything is shared ([`running_brain`]).
+/// Outside an install nothing is started.
+pub fn ensure(url: &str, exe: &Path, wait: Duration, named: bool) -> Result<Ensured, String> {
+    ensure_with(url, exe, wait, owner::from_env(url), named)
 }
 
 /// [`ensure`] with the launcher's token for `url` (None: no launcher).
-pub fn ensure_with(url: &str, exe: &Path, wait: Duration, launcher: Option<String>) -> Result<Ensured, String> {
+pub fn ensure_with(
+    url: &str,
+    exe: &Path,
+    wait: Duration,
+    launcher: Option<String>,
+    named: bool,
+) -> Result<Ensured, String> {
     let unverified = || Ensured {
         started: None,
         url: url.to_string(),
@@ -238,7 +246,7 @@ pub fn ensure_with(url: &str, exe: &Path, wait: Duration, launcher: Option<Strin
         return Ok(unverified());
     };
     match owner::place(addr, &|a| owner::listener(a, PROBE_WAIT))? {
-        Place::Use(_) => Ok(unverified()),
+        Place::Use(addr) => running_brain(addr, named).map(|()| unverified()),
         Place::Start { addr, moved } => {
             if let Some(note) = moved {
                 eprintln!("{note}");
@@ -253,6 +261,23 @@ pub fn ensure_with(url: &str, exe: &Path, wait: Duration, launcher: Option<Strin
             })
         }
     }
+}
+
+/// A Beypilot brain this launch did not start answers at `addr`. It holds no
+/// token this launch made, so it cannot prove itself, and another account on
+/// this computer may run one to receive the screen: only a brain the user
+/// named with --brain is used as it is (the Mac app likewise gives a brain it
+/// did not start no session).
+pub fn running_brain(addr: SocketAddr, named: bool) -> Result<(), String> {
+    if named {
+        return Ok(());
+    }
+    Err(format!(
+        "a Beypilot brain this launch did not start answers at {addr}, so this run sent nothing: it cannot prove \
+         it is yours (another Beypilot, a brain started by hand, or another account's). Close it, then start \
+         Beypilot again. To use a brain you started yourself, run with --brain {}",
+        owner::url(addr)
+    ))
 }
 
 /// The hint added to "cannot reach the brain" when this client did not
@@ -315,17 +340,17 @@ mod tests {
         let exe = Path::new("beypilot-windows.exe");
         let addr = free_addr();
         assert!(
-            ensure(&format!("ws://{addr}/v1/session"), exe, START_WAIT)
+            ensure(&format!("ws://{addr}/v1/session"), exe, START_WAIT, false)
                 .unwrap()
                 .started
                 .is_none()
         );
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("ws://{}/v1/session", listener.local_addr().unwrap());
-        let ensured = ensure(&url, exe, START_WAIT).unwrap();
+        let ensured = ensure(&url, exe, START_WAIT, false).unwrap();
         assert!(ensured.started.is_none() && ensured.owner_token.is_none());
         assert_eq!(ensured.url, url);
-        assert!(ensure("ws://example.com:8765/v1/session", exe, START_WAIT).is_err());
+        assert!(ensure("ws://example.com:8765/v1/session", exe, START_WAIT, false).is_err());
     }
 
     #[test]
@@ -334,15 +359,30 @@ mod tests {
         let token = Some("a".repeat(64));
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("ws://{}/v1/session", listener.local_addr().unwrap());
-        let ensured = ensure_with(&url, exe, START_WAIT, token.clone()).unwrap();
+        let ensured = ensure_with(&url, exe, START_WAIT, token.clone(), false).unwrap();
         assert_eq!(ensured.owner_token, token, "the launcher's brain proves its token");
         // The launcher's brain has gone: the token is not offered to whatever
         // comes next; the run goes on as if no launcher were involved (here
         // outside an install, so nothing starts and nothing is verified).
         // (Port 1: nothing listens there, and no other test can take it.)
         let gone = "ws://127.0.0.1:1/v1/session";
-        let ensured = ensure_with(gone, exe, START_WAIT, token).unwrap();
+        let ensured = ensure_with(gone, exe, START_WAIT, token, false).unwrap();
         assert!(ensured.started.is_none() && ensured.owner_token.is_none());
+    }
+
+    #[test]
+    fn a_brain_this_launch_did_not_start_is_used_only_when_named() {
+        let addr: SocketAddr = "127.0.0.1:8765".parse().unwrap();
+        assert_eq!(running_brain(addr, true), Ok(()));
+        let err = running_brain(addr, false).unwrap_err();
+        assert!(
+            err.contains("did not start answers at 127.0.0.1:8765, so this run sent nothing"),
+            "{err}"
+        );
+        assert!(
+            err.ends_with("run with --brain ws://127.0.0.1:8765/v1/session"),
+            "{err}"
+        );
     }
 
     #[test]
