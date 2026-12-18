@@ -7,7 +7,8 @@
 # Linux x86_64 only. Needs: cargo (pinned toolchain), libpipewire-0.3-dev and
 # clang (unless --no-pipewire), curl, sha256sum, tar, file. Every download is
 # pinned and checked against its SHA-256 before use; the brain's Python
-# dependencies are the exact pins in pyproject.toml, wheels only.
+# dependencies are the exact pins in pyproject.toml, installed as wheels from
+# the hash lock scripts/brain-lock-linux.txt.
 #
 # Output: .scratch/appimage/Beypilot-x86_64.AppImage
 set -euo pipefail
@@ -76,9 +77,35 @@ fi
 echo "3/6 standalone CPython"
 tar -xzf "$(fetch "$PYTHON")" -C "$APPDIR"   # extracts python/
 
-echo "4/6 brain and its pinned dependencies (wheels only)"
-"$APPDIR/python/bin/python3" -I -m pip install --disable-pip-version-check --no-cache-dir --no-compile \
-  --only-binary ':all:' --no-binary beypilot "$ROOT"
+echo "4/6 brain and its hash-locked dependencies (wheels only)"
+# As the DMG and MSI builds do (scripts/dmg_brain.py): every dependency is an
+# exact pin in pyproject.toml, installed from scripts/brain-lock-linux.txt
+# with --require-hashes --no-deps from PyPI only, with no pip config file and
+# no PIP_* variable from this machine. The lock must match the pins, and pip's
+# report must hold exact pins only. The brain itself is then built offline
+# with the setuptools the lock installed (--no-build-isolation --no-index),
+# from a clean copy so nothing stale in the checkout's build/ is packed, and
+# setuptools leaves again: the brain never uses it, and its
+# distutils-precedence.pth would run at every start.
+PY="$APPDIR/python/bin/python3"
+LOCK="$ROOT/scripts/brain-lock-linux.txt"
+LOCK_TOOL="$ROOT/scripts/dmg_brain.py"
+for v in $(compgen -e); do case "$v" in PIP_*) unset "$v" ;; esac; done
+export PIP_CONFIG_FILE=/dev/null PIP_NO_INPUT=1
+"$PY" -I "$LOCK_TOOL" check-lock --target linux
+PIP=("$PY" -I -m pip install --disable-pip-version-check --no-cache-dir --no-compile --no-warn-script-location --no-deps)
+"${PIP[@]}" --require-hashes --only-binary ':all:' --index-url https://pypi.org/simple \
+  --report "$OUT/pip-report.json" -r "$LOCK"
+"$PY" -I "$LOCK_TOOL" check-report --target linux --report "$OUT/pip-report.json"
+PROJECT="$OUT/project"
+rm -rf "$PROJECT"
+mkdir -p "$PROJECT"
+cp -R "$ROOT/src" "$ROOT/pyproject.toml" "$ROOT/README.md" "$ROOT/LICENSE" "$PROJECT/"
+find "$PROJECT/src" \( -name '__pycache__' -o -name '*.egg-info' \) -prune -exec rm -rf {} +
+"${PIP[@]}" --no-build-isolation --no-index "$PROJECT"
+"$PY" -I -m pip uninstall --disable-pip-version-check --yes --quiet setuptools
+"$PY" -I -m pip check  # every dependency's own requirements are met, without setuptools
+rm -rf "$PROJECT"
 # No microphone package, no tests, no caches in the image.
 find "$APPDIR/python" -name '__pycache__' -type d -prune -exec rm -rf {} +
 # pip records where a local project came from (direct_url.json holds the

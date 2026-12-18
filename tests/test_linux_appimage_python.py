@@ -52,3 +52,43 @@ def test_the_appimage_python_is_pinned_by_url_and_sha256():
 def test_the_appimage_bundles_the_dmg_python(dmg):
     m = pin()
     assert (m["version"], m["release"]) == (dmg.RUNTIME["python"], dmg.RUNTIME["release"])
+
+
+def test_dependencies_install_from_the_linux_hash_lock():
+    """As the DMG and the MSI: no wheel is taken from PyPI on its version alone."""
+    assert '"$PY" -I "$LOCK_TOOL" check-lock --target linux' in SCRIPT
+    assert 'LOCK="$ROOT/scripts/brain-lock-linux.txt"' in SCRIPT
+    assert "PIP_*) unset" in SCRIPT and "export PIP_CONFIG_FILE=/dev/null PIP_NO_INPUT=1" in SCRIPT
+    assert "--no-deps)" in SCRIPT  # every pip install of the step, the brain's included
+    assert (
+        "--require-hashes --only-binary ':all:' --index-url https://pypi.org/simple \\\n"
+        '  --report "$OUT/pip-report.json" -r "$LOCK"'
+    ) in SCRIPT
+    assert '"$PY" -I "$LOCK_TOOL" check-report --target linux --report "$OUT/pip-report.json"' in SCRIPT
+    assert '--no-build-isolation --no-index "$PROJECT"' in SCRIPT
+    # setuptools only builds the brain: it leaves before anything is packed.
+    assert "pip uninstall --disable-pip-version-check --yes --quiet setuptools" in SCRIPT
+    # Nothing installs from an unhashed resolution any more.
+    assert '--no-binary beypilot "$ROOT"' not in SCRIPT
+    # In this order: the lock is checked before pip reads it, and pip's report
+    # before the brain is built on what it installed.
+    step = SCRIPT.split('echo "4/6', 1)[1].split('echo "5/6', 1)[0]
+    lines = [line for line in step.splitlines() if not line.lstrip().startswith("#")]
+    order = [
+        "check-lock --target",
+        "--require-hashes",
+        "check-report --target",
+        "--no-build-isolation",
+        "pip uninstall",
+    ]
+    at = [next(i for i, line in enumerate(lines) if part in line) for part in order]
+    assert at == sorted(at), dict(zip(order, at, strict=True))
+
+
+def test_the_linux_lock_matches_the_pins_without_mac_or_windows_packages(dmg):
+    assert dmg.TARGETS["linux"][4] == dmg.PY_MINOR == ".".join(pin()["version"].split(".")[:2])
+    pins = dmg.check_target_lock("linux")  # raises on any difference
+    lock = dmg.parse_lock(dmg.LINUX_LOCK.read_text(encoding="utf-8"))
+    assert set(lock) == set(pins) and "setuptools" in lock and "mcp" in lock
+    assert not any(n.startswith("pyobjc") for n in lock) and "pywin32" not in lock and "onnxruntime" not in lock
+    assert all(hashes for _, hashes in lock.values())
