@@ -291,7 +291,7 @@ import Testing
         #expect(r(["jev"]) == ["TypeSafe"])
         #expect(r(["groq:whisper-large-v3"]) == ["Groq"])
         #expect(r(["someco:model"]) == ["someco"])  // unknown here: named by its id, never left out
-        #expect(r([Disclosure.unknownSpeechSpec]) == ["an unknown speech-to-text service"])
+        #expect(r([Disclosure.unknownSpec]) == ["an unknown service"])
         #expect(r(["nemotron"]).isEmpty)  // its default address is this Mac
         #expect(r(["nemotron"], baseURL: { _ in "http://127.0.0.1:8000/v1" }).isEmpty)
         #expect(r(["nemotron"], baseURL: { _ in "http://gpu-box.lan:8000/v1" }) == ["the Nemotron server at gpu-box.lan"])

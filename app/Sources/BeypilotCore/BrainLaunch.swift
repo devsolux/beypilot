@@ -411,7 +411,7 @@ public enum BrainLaunch {
         /// enough (a brain someone else started ignores it, and our own may
         /// not have restarted yet): true only when the connected brain
         /// reported local speech-to-text (`session.created.voice_local`).
-        /// Before it reports, or for an older brain, false.
+        /// Before it reports, or when it leaves it out, false.
         public static func staysLocal(brainReported: Bool?) -> Bool { brainReported == true }
     }
 

@@ -76,13 +76,19 @@ struct BrainReportedRecipientsTests {
         #expect(state.pendingText.isEmpty)  // sent
     }
 
-    @Test func anOlderBrainWithoutSpeechToTextNamesItAsUnknown() {
-        let (state, _, disclosed) = connected(SessionCreated(session: "s-old", provider: "ollama:qwen2.5vl:7b", decider: "local"))
-        #expect(state.recipients(includeLive: false) == ["an unknown speech-to-text service"])
+    /// The protocol requires every job; one a brain leaves out may leave the
+    /// Mac, so it is named, never assumed to stay here.
+    @Test func aJobTheBrainLeavesOutIsNamedAsUnknown() {
+        let (state, _, disclosed) = connected(SessionCreated(session: "s-nostt", provider: "ollama:qwen2.5vl:7b", decider: "local"))
+        #expect(state.recipients(includeLive: false) == ["an unknown service"])
         #expect(state.session == nil && disclosed() == 1)
-        // With the voice on this Mac it has nothing to name.
-        let (here, s, _) = connected(SessionCreated(session: "s-old2", provider: "ollama:qwen2.5vl:7b", decider: "local",
+        // With the voice on this Mac, speech-to-text has nothing to name.
+        let (here, s, _) = connected(SessionCreated(session: "s-here", provider: "ollama:qwen2.5vl:7b", decider: "local",
                                                      voice_local: true))
         #expect(here.status == .connected && here.session === s)
+        // A brain that reports nothing at all is never taken as local.
+        let (silent, _, asked) = connected(SessionCreated(session: "s-silent"))
+        #expect(silent.recipients(includeLive: false) == ["an unknown service"])
+        #expect(silent.session == nil && asked() == 1)
     }
 }

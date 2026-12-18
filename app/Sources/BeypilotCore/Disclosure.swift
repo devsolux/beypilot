@@ -64,9 +64,10 @@ public enum Disclosure {
         "ollama": "Ollama", "lmstudio": "LM Studio", "vllm": "vLLM", "nemotron": "Nemotron", "openai-compatible": "model",
     ]
 
-    /// Stands in for the speech-to-text of an older brain that reports its
-    /// planner and checker but not `stt`: named, since it may leave the Mac.
-    public static let unknownSpeechSpec = "unknown-speech-to-text"
+    /// Stands in for a job (planner, safety check, speech-to-text) the brain
+    /// left out of `session.created`, which the protocol requires: named,
+    /// since it may leave the Mac.
+    public static let unknownSpec = "unknown-service"
 
     /// Who a brain spec sends data to (`session.created.provider`, `decider`
     /// or `stt`): "OpenAI", "OpenRouter (Google model)", "the vLLM server at
@@ -76,7 +77,7 @@ public enum Disclosure {
     /// `baseURL`: a self-hosted vendor's address as the brain reads it.
     public static func recipient(spec: String?, baseURL: (String) -> String? = { _ in nil }) -> String? {
         guard let raw = spec?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
-        if raw == unknownSpeechSpec { return "an unknown speech-to-text service" }
+        if raw == unknownSpec { return "an unknown service" }
         let parts = raw.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
         let vendor = parts[0].trimmingCharacters(in: .whitespaces).lowercased()
         let rest = parts.count > 1 ? parts[1].trimmingCharacters(in: .whitespaces) : ""

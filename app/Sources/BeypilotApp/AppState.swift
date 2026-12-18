@@ -553,7 +553,7 @@ final class AppState: ObservableObject {
     var brainArguments: [String] { BrainLaunch.Voice(local: voiceLocal, language: voiceLanguage, model: speechModel).serveArguments }
 
     /// What the connected brain says about its speech-to-text
-    /// (`session.created.voice_local`); nil before it says so or for an older brain.
+    /// (`session.created.voice_local`); nil before it says so or when it leaves it out.
     @Published var brainReportsVoiceLocal: Bool?
     /// The planner, safety check and speech-to-text the connected brain
     /// reported (`session.created`; speech-to-text only when it leaves the
@@ -949,12 +949,12 @@ final class AppState: ObservableObject {
             self.brainSession = created.session
             self.brainReportsVoiceLocal = created.voice_local
             self.brainReportsDecider = created.decider
-            // An older brain reports its planner and checker but not `stt`:
-            // its speech-to-text is named as unknown unless the voice stays here.
-            let reportsJobs = created.provider != nil || created.decider != nil
-            let stt = created.voice_local == true
-                ? nil : created.stt ?? (reportsJobs ? Disclosure.unknownSpeechSpec : nil)
-            self.brainReportsSpecs = [created.provider, created.decider, stt].compactMap { $0 }
+            // The protocol requires all three jobs: one the brain leaves out
+            // may leave the Mac, so it is named as unknown (speech-to-text
+            // only when the voice does not stay here).
+            let unknown = Disclosure.unknownSpec
+            let stt = created.voice_local == true ? nil : created.stt ?? unknown
+            self.brainReportsSpecs = [created.provider ?? unknown, created.decider ?? unknown] + [stt].compactMap { $0 }
             // The brain sends screen, text or audio to a company the user
             // has not accepted (a hand-started brain with a key in its shell,
             // or a safety checker set outside the config file the app reads):

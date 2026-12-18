@@ -68,7 +68,8 @@ struct CompanionRecoveryTests {
         #expect(state.answer?.contains("The network connection was lost.") == true)
 
         let back = session(state)  // the retry's session opens
-        back.events.connected(SessionCreated(session: "s2"))
+        back.events.connected(SessionCreated(session: "s2", provider: "openai:gpt-6-luna", decider: "local", stt: "off",
+                                             voice_local: false))
         #expect(state.status == .connected && state.reconnectAttempt == 0)
         #expect(state.overlay.model.state == .done && state.overlay.model.labelText == "Back online")
         #expect(state.answerIsProblem && state.answer?.contains("connected to the brain again") == true)

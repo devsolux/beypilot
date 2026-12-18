@@ -150,8 +150,8 @@ fn recipients_with_jobs(
     created: &SessionCreated,
     base_url: &dyn Fn(&str) -> Option<String>,
 ) -> Vec<(String, Vec<&'static str>)> {
-    // A job the brain did not report (an older brain) may leave the computer:
-    // it is named as unknown. Speech-to-text the brain keeps here is not a job.
+    // The protocol requires every job; one the brain leaves out may leave the
+    // computer, so it is named as unknown. Speech-to-text kept here is not a job.
     let stt = if created.voice_local == Some(true) {
         Some(None)
     } else {

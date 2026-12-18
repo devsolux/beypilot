@@ -197,8 +197,8 @@ import Testing
         // Only the connected brain's report counts: not the setting, not our launch flags.
         #expect(BrainLaunch.Voice.staysLocal(brainReported: true))
         #expect(!BrainLaunch.Voice.staysLocal(brainReported: false))
-        #expect(!BrainLaunch.Voice.staysLocal(brainReported: nil))  // not connected yet, or an older brain
-        // session.created carries it; older brains leave it out.
+        #expect(!BrainLaunch.Voice.staysLocal(brainReported: nil))  // not connected yet, or left out
+        // session.created carries it (the protocol requires it).
         let new = try JSONDecoder().decode(SessionCreated.self, from: Data(#"{"session":"s","brain":"b","voice_local":true}"#.utf8))
         #expect(BrainLaunch.Voice.staysLocal(brainReported: new.voice_local))
         let old = try JSONDecoder().decode(SessionCreated.self, from: Data(#"{"session":"s","brain":"b"}"#.utf8))

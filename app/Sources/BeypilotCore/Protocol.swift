@@ -483,9 +483,10 @@ public struct SessionCreated: Codable, Equatable, Sendable {
     public var brain: String?
     public var provider: String?
     public var decider: String?
-    /// The brain's speech-to-text spec. Absent from older brains.
+    /// The brain's planner, safety check and speech-to-text specs. Required
+    /// by the protocol; one left out is named as an unknown service.
     public var stt: String? = nil
-    /// The brain's speech-to-text runs on this Mac (whisper-local). Absent from older brains.
+    /// The brain's speech-to-text runs on this Mac (whisper-local).
     public var voice_local: Bool?
     /// The brain's half of the owner proof (BrainLaunch.ownerProof), only
     /// to the app that started it. Absent from any other brain.

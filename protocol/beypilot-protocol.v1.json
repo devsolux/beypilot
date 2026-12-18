@@ -373,13 +373,13 @@
 
     "SessionCreated": {
       "x-events": ["session.created"], "x-direction": "brain-to-client", "x-swift": "SessionCreated",
-      "type": "object", "required": ["session", "brain"], "additionalProperties": false,
+      "type": "object", "required": ["session", "brain", "provider", "decider", "stt", "voice_local"], "additionalProperties": false,
       "properties": {
         "session": {"type": "string"},
         "brain": {"type": "string"},
-        "provider": {"type": ["string", "null"]},
-        "decider": {"type": ["string", "null"]},
-        "stt": {"type": ["string", "null"], "description": "speech-to-text spec; the app names its company in the disclosure unless voice_local"},
+        "provider": {"type": "string", "description": "planner spec; clients name its company in the disclosure"},
+        "decider": {"type": "string", "description": "safety check spec; clients name its company in the disclosure"},
+        "stt": {"type": "string", "description": "speech-to-text spec; clients name its company in the disclosure unless voice_local. A client names a job a brain leaves out as an unknown service."},
         "routines": {"type": "boolean", "description": "The brain accepts routines.set from this client."},
         "voice_local": {"type": "boolean", "description": "speech-to-text runs on this Mac (whisper-local); Live is refused"},
         "owner_proof": {"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "Only to the session that proved the owner token: hex HMAC-SHA256(owner token, \"beypilot owner brain\\n\" + owner_nonce). The app sends nothing else until it checks."}

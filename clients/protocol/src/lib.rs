@@ -335,10 +335,11 @@ pub struct SessionCreated {
     pub provider: Option<String>,
     #[serde(default)]
     pub decider: Option<String>,
-    /// The brain's speech-to-text spec. Absent from older brains.
+    /// The brain's speech-to-text spec. The protocol requires provider,
+    /// decider, stt and voice_local; a job left out is named as unknown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stt: Option<String>,
-    /// Speech-to-text runs on this computer. Absent from older brains.
+    /// Speech-to-text runs on this computer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice_local: Option<bool>,
     /// The brain's answer to the owner proof: HMAC-SHA256(token,
