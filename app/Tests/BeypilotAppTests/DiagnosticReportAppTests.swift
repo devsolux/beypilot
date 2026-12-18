@@ -42,7 +42,7 @@ private func reportState(logDir: URL) -> (AppState, CapturePasteboard) {
         .write(to: s.brain.logURL, atomically: true, encoding: .utf8)
     BrainLogs.rotate(s.brain.logURL)  // what a restart does
     try "brain listening on ws://127.0.0.1:8765\n".write(to: s.brain.logURL, atomically: true, encoding: .utf8)
-    s.tasks = [TaskRecord(id: "a", title: "pay Dana 420 dollars", state: "done", started: Date(timeIntervalSinceNow: -3),
+    s.tasks = [TaskRecord(id: "a", run: "s/a", title: "pay Dana 420 dollars", state: "done", started: Date(timeIntervalSinceNow: -3),
                           ended: Date(), mode: "background")]
     s.answer = "Model call failed (openai:gpt-6-luna): key sk-proj-reportsecret1234567890 refused"
     s.answerIsProblem = true

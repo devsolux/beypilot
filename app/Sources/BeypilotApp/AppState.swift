@@ -20,12 +20,11 @@ struct Step: Identifiable, Codable, Equatable {
 }
 
 struct TaskRecord: Identifiable, Codable, Equatable {
-    /// A UUID the app assigns when it first sees the task. Older history.json
-    /// records kept the brain's task id here; they still load.
+    /// A UUID the app assigns when it first sees the task.
     var id: String
     /// "<brain session>/<task id>": the brain numbers tasks from 1 in every
-    /// session, so the raw task id is not unique. Nil in older records.
-    var run: String?
+    /// session, so the raw task id is not unique.
+    var run: String
     var title: String
     var state: String  // active | queued | done | stopped
     var started: Date
@@ -77,7 +76,7 @@ enum TaskBook {
         let prefix = run(session: session, task: "")
         var kept = 0
         return tasks.filter { task in
-            if task.state == "active" || task.state == "queued", task.run?.hasPrefix(prefix) ?? false { return true }
+            if task.state == "active" || task.state == "queued", task.run.hasPrefix(prefix) { return true }
             kept += 1
             return kept <= 200
         }
@@ -86,7 +85,7 @@ enum TaskBook {
     /// The active task of this session (never a stale record from history).
     static func activeIndex(session: String?, in tasks: [TaskRecord]) -> Int? {
         let prefix = run(session: session, task: "")
-        return tasks.firstIndex { $0.state == "active" && ($0.run?.hasPrefix(prefix) ?? false) }
+        return tasks.firstIndex { $0.state == "active" && $0.run.hasPrefix(prefix) }
     }
 
     /// Records a finished command as a step of the active task, matching
@@ -100,7 +99,7 @@ enum TaskBook {
     /// brain session, so only this session's records are searched.
     static func stepIndex(cmd: String, session: String?, in tasks: [TaskRecord]) -> (Int, Int)? {
         let prefix = run(session: session, task: "")
-        for i in tasks.indices where tasks[i].run?.hasPrefix(prefix) ?? false {
+        for i in tasks.indices where tasks[i].run.hasPrefix(prefix) {
             if let j = tasks[i].steps.firstIndex(where: { $0.id == cmd }) { return (i, j) }
         }
         return nil

@@ -106,7 +106,6 @@ import Testing
     state.brainSession = "s_now"
     state.tasks = [
         TaskRecord(id: "old", run: "s_before/3", title: "Open mail", state: "active", started: Date(), mode: "background"),
-        TaskRecord(id: "older", run: nil, title: "Open notes", state: "active", started: Date(), mode: "background"),
     ]
     #expect(!u.taskRunning)
     // This session's task still counts, while connected.

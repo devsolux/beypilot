@@ -32,8 +32,8 @@ private func step(_ id: String, _ line: String) -> Step {
 }
 
 @Test func stepsAndClocksIgnoreStaleRecordsFromHistory() {
-    // An older record (raw task id, no run) left "active" when the app quit.
-    var tasks = [TaskRecord(id: "1", title: "old", state: "active", started: Date(timeIntervalSince1970: 0), mode: "background",
+    // A record of an earlier session, left "active" when the app quit.
+    var tasks = [TaskRecord(id: "1", run: "s_a/1", title: "old", state: "active", started: Date(timeIntervalSince1970: 0), mode: "background",
                             steps: [step("c_000000000001", "press cmd+space")])]
     TaskBook.record(step("c_000000000001", "type x"), session: "s_b", in: &tasks)
     #expect(tasks[0].steps.map(\.line) == ["press cmd+space"])
@@ -47,19 +47,20 @@ private func step(_ id: String, _ line: String) -> Step {
     #expect(TaskBook.stepIndex(cmd: "c_000000000001", session: "s_b", in: tasks)! == (0, 0))
 }
 
-@Test func olderHistoryFilesStillLoad() throws {
+@Test func historyFilesRoundTrip() throws {
     let json = """
-    [{"id":"2","title":"open Google Chrome","state":"done","started":700000000,"ended":700000010,"mode":"background","notes":[],
+    [{"id":"2","run":"s_a/2","title":"open Google Chrome","state":"done","started":700000000,"ended":700000010,"mode":"background","notes":[],
       "steps":[{"id":"c_000000000001","line":"press cmd+space","text":"Pressed cmd+space","status":"done","ok":true,"via":"pid-events"}]}]
     """
     let tasks = try JSONDecoder().decode([TaskRecord].self, from: Data(json.utf8))
-    #expect(tasks.count == 1 && tasks[0].id == "2" && tasks[0].run == nil && tasks[0].steps.count == 1)
+    #expect(tasks.count == 1 && tasks[0].id == "2" && tasks[0].run == "s_a/2" && tasks[0].steps.count == 1)
+    #expect(try JSONDecoder().decode([TaskRecord].self, from: JSONEncoder().encode(tasks)) == tasks)
 }
 
 @Test func taskHistoryRetainsOnlyNewestFinishedRunsWithoutDroppingPendingRuns() {
     let start = Date(timeIntervalSince1970: 1000)
     var tasks = (1...200).map { number in
-        TaskRecord(id: String(number), title: "Finished", state: "done", started: start, ended: start, mode: "guide")
+        TaskRecord(id: String(number), run: "old/\(number)", title: "Finished", state: "done", started: start, ended: start, mode: "guide")
     }
     tasks += [
         TaskRecord(id: "active", run: "test/active", title: "Active", state: "active", started: start, mode: "guide"),
@@ -81,7 +82,7 @@ private func step(_ id: String, _ line: String) -> Step {
     // The app quit mid-task last time: that record stays "active" for good.
     let stale = TaskRecord(id: "stale", run: "old/1", title: "Interrupted", state: "active", started: start, mode: "guide")
     var tasks = [stale] + (1...199).map { number in
-        TaskRecord(id: String(number), title: "Finished", state: "done", started: start, ended: start, mode: "guide")
+        TaskRecord(id: String(number), run: "old/\(number)", title: "Finished", state: "done", started: start, ended: start, mode: "guide")
     }
     TaskBook.update(TaskUpdated(taskID: "a", state: "done", title: "A"), session: "new", mode: "guide", in: &tasks, now: start)
     #expect(tasks.count == 200 && tasks.contains { $0.id == "stale" })
