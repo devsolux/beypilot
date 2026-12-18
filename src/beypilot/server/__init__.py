@@ -130,7 +130,7 @@ class Hub:
         Pops the owner fields so nothing after this sees them."""
         nonce = data.pop("owner_nonce", None)
         presented = data.pop("owner_proof", None)
-        data.pop("owner_token", None)  # the old form: the raw token is no longer accepted
+        data.pop("owner_token", None)  # a raw token is never accepted, stored or logged
         token = self._owner_token
         if token is None or not _valid_nonce(nonce) or not isinstance(presented, str) or nonce in self._nonces:
             return None

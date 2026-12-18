@@ -532,8 +532,12 @@ def test_app_notes_will_not_overwrite_a_newer_format(store):
     assert store.path.read_text(encoding="utf-8") == content
 
 
-def test_versionless_app_notes_can_still_be_edited(store):
+def test_versionless_app_notes_are_refused_unchanged(store):
     store.path.parent.mkdir(parents=True, exist_ok=True)
-    store.path.write_text(json.dumps({"apps": {"Mail": ["First"]}}), encoding="utf-8")
+    content = json.dumps({"apps": {"Mail": ["First"]}})
+    store.path.write_text(content, encoding="utf-8")
 
-    assert store.add("Mail", "Second") == ("Mail", ["First", "Second"])
+    with pytest.raises(AppNotesError, match="unsupported app-notes version"):
+        store.add("Mail", "Second")
+
+    assert store.path.read_text(encoding="utf-8") == content

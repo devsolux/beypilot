@@ -27,7 +27,7 @@ from beypilot.server.session import LiveStartError, Session
 
 STRANGERS = [
     {},  # no proof: another local process or user
-    {"owner_token": APP_OWNER_TOKEN},  # the old raw token is no longer accepted
+    {"owner_token": APP_OWNER_TOKEN},  # the raw token itself is never accepted
     owner_fields("wrong-token-" + "0" * 32),
     {**owner_fields(), "owner_proof": "0" * 64},
     {"owner_nonce": "short", "owner_proof": owner_proof(APP_OWNER_TOKEN, OWNER_APP_ROLE, "short")},
