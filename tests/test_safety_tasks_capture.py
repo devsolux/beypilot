@@ -235,12 +235,13 @@ def test_confirmation_cannot_be_split_or_padded():
 
 def test_only_irreversible_actions_ask():
     # Holds, drags, pastes and input while something is held run without a
-    # prompt; sends, deletes, quitting or closing, payments and credentials ask.
+    # prompt; sends, deletes, quitting or closing (Force Quit too: Return
+    # there quits the selected app, unsaved work lost), payments and
+    # credentials ask.
     gate = SafetyGate(FakeDecider({"risk": 0}), platform="macos")
-    for line in ("press cmd+q", "press cmd+w"):
+    for line in ("press cmd+q", "press cmd+w", "press cmd+option+escape"):
         assert run(gate.check(parse_line(line))).action == "confirm", line
     for line in (
-        "press cmd+option+escape",
         "press cmd+v",
         "drag 1 2 3 4",
         "hold cmd",

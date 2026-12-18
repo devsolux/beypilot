@@ -105,7 +105,8 @@ const WINDOWS_CONFIRM_COMBOS: &[&[&str]] = &[&["shift", "forwarddelete"]];
 // Quitting an app and closing a window or tab can lose unsaved work the
 // model cannot see: these ask at any risk score, and also with
 // confirmations off. A chord that contains one asks too (cmd+shift+q).
-const CLOSE_COMBOS: &[&[&str]] = &[&["cmd", "q"], &["cmd", "w"]];
+// Cmd+Option+Esc opens Force Quit; with Shift it force-quits the front app.
+const CLOSE_COMBOS: &[&[&str]] = &[&["cmd", "q"], &["cmd", "w"], &["cmd", "option", "escape"]];
 // Windows and Linux: Alt+F4 closes the window or app, Ctrl+F4 and Ctrl+W
 // close a tab or document, Ctrl+Q quits.
 const WINDOWS_CLOSE_COMBOS: &[&[&str]] = &[

@@ -24,6 +24,8 @@ MUST_CONFIRM = [
     ("macos", "command+q"),
     ("macos", "cmd+shift+q"),  # log out: contains cmd+q
     ("macos", "cmd+option+w"),  # close every window
+    ("macos", "cmd+option+escape"),  # opens Force Quit
+    ("macos", "cmd+option+shift+escape"),  # force-quits the front app
     ("macos", "cmd+shift+w"),
     ("windows", "alt+f4"),
     ("windows", "rightalt+f4"),

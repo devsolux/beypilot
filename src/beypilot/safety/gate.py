@@ -827,11 +827,61 @@ SYSTEM_REASON = "opens Run or locks the PC"
 # at any risk score, like deleting, and also with confirmations off (the
 # switch is not meant to allow losing unsaved work). A chord that contains
 # one asks too (cmd+shift+q logs out, cmd+option+w closes every window).
-CLOSE_COMBOS = [{"cmd", "q"}, {"cmd", "w"}]
+# Cmd+Option+Esc opens Force Quit, and held with Shift it force-quits the
+# front app at once.
+CLOSE_COMBOS = [{"cmd", "q"}, {"cmd", "w"}, {"cmd", "option", "escape"}]
 # Windows and Linux: Alt+F4 closes the window or app, Ctrl+F4 and Ctrl+W close
 # a tab or document, Ctrl+Q quits (Linux apps, Firefox, Chrome).
 WINDOWS_CLOSE_COMBOS = [{"option", "f4"}, {"control", "f4"}, {"control", "w"}, {"control", "q"}]
 CLOSE_REASON = "quits or closes"
+# A script address typed into a browser's address bar runs in the open
+# site's origin, with its cookies (the Chromium browsers strip the scheme
+# only from pasted text). `open` refuses these schemes (open_links.py); typed
+# text starting with one asks. Not a deny: a note may start "JavaScript:".
+SCRIPT_URL = re.compile(r"(?:javascript|vbscript)\s*:", re.IGNORECASE)
+SCRIPT_URL_REASON = "types a script address, which runs code in the open web page"
+
+
+def starts_script_url(text: str) -> bool:
+    """SCRIPT_URL at the start of the text, also when written in full-width
+    letters or with invisible marks inside (java\u200bscript:)."""
+    folded = _MARKS.sub("", unicodedata.normalize("NFKC", text)).lstrip()
+    return bool(SCRIPT_URL.match(folded) or SCRIPT_URL.match(text.lstrip()))
+
+
+# The same by element: a window's close button (macOS reports its subrole),
+# or a menu item whose name quits or closes in a language Beypilot speaks
+# ("Quit Mail", "Force Quit…", "Close Window", "Mail beenden", "Fenster
+# schließen"). A dialog's own Close button is left to the risk score: it
+# closes the dialog, not a window with work in it.
+CLOSE_SUBROLES = frozenset({"AXCloseButton"})
+MENU_ITEM_ROLES = frozenset({"AXMenuItem", "menuitem"})
+CLOSE_MENU_NAME = re.compile(
+    r"^(?:force\s+quit|quit|close|exit)\b"  # en
+    r"|\b(?:beenden|schließen|schliessen)\b"  # de
+    r"|\b(?:çık|kapat)\b"  # tr
+    r"|^(?:forzar\s+salida|salir|cerrar)\b"  # es
+    r"|^(?:forcer\s+à\s+quitter|quitter|fermer)\b"  # fr
+    r"|^(?:uscita\s+forzata|esci|chiudi)\b",  # it
+    re.IGNORECASE,
+)
+# "Exit Full Screen" and "Vollbildmodus beenden" leave full screen: nothing closes.
+FULL_SCREEN = re.compile(
+    r"full\s*screen|vollbild|tam\s+ekran|pantalla\s+completa|plein\s+écran|schermo\s+intero", re.IGNORECASE
+)
+
+
+def closes_element(el: object) -> bool:
+    """A window's close button, or a menu item that quits an app or closes a
+    window or tab (CLOSE_MENU_NAME): pressing it asks like cmd+q and cmd+w."""
+    if not isinstance(el, dict):
+        return False
+    if str(el.get("subrole") or "") in CLOSE_SUBROLES:
+        return True
+    if str(el.get("role") or "") not in MENU_ITEM_ROLES:
+        return False
+    names = [unicodedata.normalize("NFKC", n) for n in element_names(el)]
+    return any(CLOSE_MENU_NAME.search(n) and not FULL_SCREEN.search(n) for n in names)
 
 
 # $'...' as bash reads it (ANSI-C quoting). One linear scan per string, no
@@ -1440,10 +1490,20 @@ SAFE_KEYS = {"up", "down", "left", "right", "tab", "escape", "pageup", "pagedown
 
 
 # Text inputs as the clients report them (macOS AX roles; "field", "combobox"
-# and "document" from Windows UIA and Linux AT-SPI). Return in one can send a
-# message, submit a form or post: a chat composer is a text area like any
-# other (dev #353).
-TEXT_INPUT_ROLES = {"AXTextField", "AXTextArea", "AXSearchField", "AXComboBox", "field", "combobox", "document"}
+# and "document" from Windows UIA and Linux AT-SPI, and "terminal" from
+# AT-SPI). Return in one can send a message, submit a form or post: a chat
+# composer is a text area like any other (dev #353), and Return in a terminal
+# runs the command typed there.
+TEXT_INPUT_ROLES = {
+    "AXTextField",
+    "AXTextArea",
+    "AXSearchField",
+    "AXComboBox",
+    "field",
+    "combobox",
+    "document",
+    "terminal",
+}
 # Single-line inputs, where a search or address field's Return only searches
 # or opens the address. A text area or document is never one of these.
 SINGLE_LINE_ROLES = {"AXTextField", "AXSearchField", "AXComboBox", "field", "combobox"}
@@ -1984,6 +2044,8 @@ class SafetyGate:
             return Verdict("confirm", DEFENDER_REASON)
         if agent == "confirm":
             return Verdict("confirm", "starts another Beypilot agent")
+        if starts_script_url(text):
+            return Verdict("confirm", SCRIPT_URL_REASON)
         # A $'...' anywhere whose escape spells a letter or digit, as in
         # $'\x73'udo, asks, whatever the quoting around it. It catches what
         # the readings above may miss when escape codes spell the command;
@@ -1993,6 +2055,8 @@ class SafetyGate:
         return None
 
     def rule_check(self, cmd: Command, held: Iterable[str] = ()) -> Verdict | None:
+        if cmd.verb == "el_press" and closes_element(el := command_element(cmd)):
+            return Verdict("confirm", f"{CLOSE_REASON}: {element_describe(el)}")
         if cmd.verb in TEXT_VERBS:
             text = cmd.args["text"]
             v = self.text_rules(text)
@@ -2063,6 +2127,8 @@ class SafetyGate:
         if under and risky(under):
             return f"target is {under}"
         for el in SafetyGate._elements(cmd, targets):
+            if closes_element(el):
+                return f"{CLOSE_REASON}: {element_describe(el)}"
             names = element_names(el)
             if any(risky(n) for n in names):
                 return f"target is {element_describe(el)}"
@@ -2213,7 +2279,10 @@ class SafetyGate:
                 # Tab moves focus mid-text; the space or line break after it
                 # presses whatever took focus.
                 floor = "the focused element is unknown"
-            if score is None:
+            if floor.startswith(f"{CLOSE_REASON}: "):
+                # Named as a close, so it still asks with confirmations off.
+                v = Verdict("confirm", floor, score, ms, backend)
+            elif score is None:
                 # No usable score (a broken decider, see risk()): ask rather
                 # than read nothing as "no risk".
                 v = Verdict("confirm", f"no usable risk score: {backend}", None, ms, backend)
@@ -2255,7 +2324,7 @@ class SafetyGate:
                 "confirm", "a key or mouse button is held (fast path withdrawn)", None, v.decision_ms, v.backend
             )
         if v.action == "confirm" and not self.confirmations:
-            closes = self.closes(cmd)
+            closes = self.closes(cmd) or (v.reason if v.reason.startswith(f"{CLOSE_REASON}: ") else None)
             if closes:
                 # Quit and close shortcuts ask even with confirmations off.
                 return Verdict("confirm", closes, v.risk, v.decision_ms, v.backend)
@@ -2302,6 +2371,8 @@ class SafetyGate:
         app or closes a window or tab, else None. Checked on its own, not
         through rule_check: an earlier rule (a delete combo, multiline text)
         names the line first, and cmd+delete+q still quits."""
+        if cmd.verb == "el_press" and closes_element(el := command_element(cmd)):
+            return f"{CLOSE_REASON}: {element_describe(el)}"
         keys = self.keys_down(cmd)
         if keys and (cmd.verb == "press" or not cmd.args.get("modifier") or keys - MODIFIER_KEYS):
             if any(c <= keys for c in self.close_combos):
