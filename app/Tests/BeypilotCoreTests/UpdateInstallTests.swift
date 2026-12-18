@@ -149,6 +149,57 @@ import Testing
         #expect(i.recordBrain(ok: false, version: "9.9.9") == .nothingPending)
     }
 
+    // The profile folder and update-state.json are writable by any process of
+    // this user, so going back checks the saved app like an update.
+
+    @Test func rollbackRefusesASavedAppFromAnotherDeveloper() throws {
+        defer { cleanup() }
+        try Self.makeApp(at: running, version: "0.3.0", sig: "valid TEAMAAAAAA")
+        let i = installer()
+        try i.prepareProfile()
+        try Self.makeApp(at: i.previousApp, version: "0.2.0", sig: "valid TEAMBBBBBB")
+        try i.save(.init(fromVersion: "0.2.0", toVersion: "0.3.0", appPath: running.path, brainFailures: 2))
+        #expect(i.rollbackVersion == "0.2.0")
+        #expect(throws: UpdateInstall.Failure.self) { try i.rollback(runningApp: running) }
+        #expect(version(running) == "0.3.0")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: apps.path) == ["Beypilot.app"])
+    }
+
+    @Test func rollbackRefusesAnotherAppOrVersion() throws {
+        defer { cleanup() }
+        let fm = FileManager.default
+        try Self.makeApp(at: running, version: "0.3.0", sig: "valid adhoc")
+        let i = installer()
+        try i.prepareProfile()
+        // Another bundle id.
+        try Self.makeApp(at: i.previousApp, version: "0.2.0", sig: "valid adhoc", id: "com.example.other")
+        try i.save(.init(fromVersion: "0.2.0", toVersion: "0.3.0", appPath: running.path, brainFailures: 2))
+        #expect(throws: UpdateInstall.Failure.self) { try i.rollback(runningApp: running) }
+        // Beypilot, but not the version the update replaced.
+        try fm.removeItem(at: i.previousApp)
+        try Self.makeApp(at: i.previousApp, version: "0.1.0", sig: "valid adhoc")
+        #expect(throws: UpdateInstall.Failure.self) { try i.rollback(runningApp: running) }
+        // A state file for an update the running app did not come from.
+        try fm.removeItem(at: i.previousApp)
+        try Self.makeApp(at: i.previousApp, version: "0.2.0", sig: "valid adhoc")
+        try i.save(.init(fromVersion: "0.2.0", toVersion: "0.4.0", appPath: running.path, brainFailures: 2))
+        #expect(throws: UpdateInstall.Failure.self) { try i.rollback(runningApp: running) }
+        #expect(version(running) == "0.3.0")
+        #expect(try fm.contentsOfDirectory(atPath: apps.path) == ["Beypilot.app"])
+    }
+
+    @Test func rollbackToTheSameDeveloper() throws {
+        defer { cleanup() }
+        try Self.makeApp(at: running, version: "0.3.0", sig: "valid TEAMAAAAAA")
+        let i = installer()
+        try i.prepareProfile()
+        try Self.makeApp(at: i.previousApp, version: "0.2.0", sig: "valid TEAMAAAAAA")
+        try i.save(.init(fromVersion: "0.2.0", toVersion: "0.3.0", appPath: running.path, brainFailures: 2))
+        try i.rollback(runningApp: running)
+        #expect(version(running) == "0.2.0")
+        #expect(i.load() == nil)
+    }
+
     @Test func differentTeamIDRefusedAndAppUnchanged() throws {
         defer { cleanup() }
         try Self.makeApp(at: running, version: "0.2.0", sig: "valid ABCDE12345")

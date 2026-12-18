@@ -143,6 +143,14 @@ import Testing
                                                  bundlePath: bundle, uvCandidates: [],
                                                  exists: { ["/r/.venv/bin/python", "/r/pyproject.toml"].contains($0) })
         #expect(UpdateCheck.Runner(command: venv, environment: [:]).prefix == ["-I"])
+
+        // The updater's test hooks reach a dev brain (e2e_update.sh) but never the shipped one.
+        let hooks = ["BEYPILOT_UPDATE_TEST_FEED": "http://127.0.0.1:9", "BEYPILOT_UPDATE_TEST_KEYS": "/tmp/k.json",
+                     "LANG": "de_DE.UTF-8"]
+        let shipped = UpdateCheck.Runner(command: bundled, environment: hooks).environment
+        #expect(shipped["BEYPILOT_UPDATE_TEST_FEED"] == nil && shipped["BEYPILOT_UPDATE_TEST_KEYS"] == nil)
+        #expect(shipped["LANG"] == "de_DE.UTF-8")
+        #expect(UpdateCheck.Runner(command: venv, environment: hooks).environment == hooks)
     }
 
     @Test func runnerReadsJSONAndProgressFromAProcess() throws {

@@ -158,12 +158,12 @@ public enum UpdateInstall {
     // MARK: - State kept across the restart
 
     /// profile/update-state.json: what was installed over what, and how
-    /// the new build's brain has done since.
+    /// the new build's brain has done since. The previous app is always
+    /// UpdateInstaller.previousApp: the file never names a path to install.
     public struct State: Codable, Equatable, Sendable {
         public var fromVersion: String
         public var toVersion: String
         public var appPath: String
-        public var previousPath: String
         public var launches = 0
         public var brainFailures = 0
         public var healthy = false
@@ -326,8 +326,7 @@ public final class UpdateInstaller {
             throw UpdateInstall.Failure("Could not replace Beypilot (\(error.localizedDescription)). Nothing was changed.")
         }
         if fm.fileExists(atPath: backup.path) { try fm.moveItem(at: backup, to: previousApp) }
-        let state = UpdateInstall.State(fromVersion: fromVersion, toVersion: staged.version, appPath: runningApp.path,
-                                        previousPath: previousApp.path)
+        let state = UpdateInstall.State(fromVersion: fromVersion, toVersion: staged.version, appPath: runningApp.path)
         try save(state)
         return state
     }
@@ -366,26 +365,34 @@ public final class UpdateInstaller {
         s.brainFailures += 1
         try? save(s)
         guard s.brainFailures >= UpdateInstall.failuresBeforeRollback,
-              fm.fileExists(atPath: s.previousPath) else { return .watching(failures: s.brainFailures) }
+              fm.fileExists(atPath: previousApp.path) else { return .watching(failures: s.brainFailures) }
         return .offerRollback(to: s.fromVersion)
     }
 
     public var rollbackVersion: String? {
         guard let s = load(), !s.healthy, s.brainFailures >= UpdateInstall.failuresBeforeRollback,
-              fm.fileExists(atPath: s.previousPath) else { return nil }
+              fm.fileExists(atPath: previousApp.path) else { return nil }
         return s.fromVersion
     }
 
     /// Go back: swap Beypilot-previous.app into the app's place. The failed
-    /// build is deleted and the state cleared.
+    /// build is deleted and the state cleared. The copy is checked like an
+    /// update before the swap (checkRollback): the profile folder and its
+    /// state file are writable by any process of this user.
     public func rollback(runningApp: URL) throws {
-        guard let s = load(), fm.fileExists(atPath: s.previousPath) else {
+        let previous = previousApp
+        guard let s = load(), fm.fileExists(atPath: previous.path) else {
             throw UpdateInstall.Failure("The previous version is no longer on this Mac.")
         }
-        let previous = URL(fileURLWithPath: s.previousPath)
         let staged = Self.stagedApp(next: runningApp)
         if fm.fileExists(atPath: staged.path) { try fm.removeItem(at: staged) }
         try fm.copyItem(at: previous, to: staged)
+        do {
+            try checkRollback(s, staged: staged, runningApp: runningApp)
+        } catch {
+            try? fm.removeItem(at: staged)
+            throw error
+        }
         do {
             _ = try fm.replaceItemAt(runningApp, withItemAt: staged)
         } catch {
@@ -394,6 +401,28 @@ public final class UpdateInstaller {
         }
         try? fm.removeItem(at: previous)
         try? fm.removeItem(at: stateURL)
+    }
+
+    /// The copy going back in place must be Beypilot, the version the update
+    /// replaced (and the running app the version it installed), with a
+    /// signature the running app trusts: a Developer ID build takes only its
+    /// own team, as for an update.
+    func checkRollback(_ s: UpdateInstall.State, staged: URL, runningApp: URL) throws {
+        let back = Self.bundleInfo(staged), now = Self.bundleInfo(runningApp)
+        guard let id = back.id, id == now.id else {
+            throw UpdateInstall.Failure("The saved previous version is not Beypilot (\(back.id ?? "no bundle id")), "
+                + "so Beypilot did not go back.")
+        }
+        guard now.version == s.toVersion, back.version == s.fromVersion else {
+            throw UpdateInstall.Failure("The saved previous version (\(back.version ?? "?")) is not the one this update "
+                + "replaced (\(s.fromVersion)), so Beypilot did not go back.")
+        }
+        let (running, candidate) = signaturePair(runningApp: runningApp, staged: staged)
+        if case .refuse(let why) = UpdateInstall.trust(running: running, candidate: candidate,
+                                                        manifestTeamID: running.teamID) {
+            throw UpdateInstall.Failure(why == UpdateInstall.runningBroken ? why
+                : "The saved previous version's signature is not one this Beypilot trusts, so Beypilot did not go back.")
+        }
     }
 
     /// Remove a downloaded DMG and any staged copy (after an install or "Later").

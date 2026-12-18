@@ -199,12 +199,22 @@ public enum UpdateCheck {
         }
 
         /// From BrainLaunch's interpreter search: `-I` keeps the user's Python setup out.
+        /// The brain inside a shipped app never takes the updater's test hooks
+        /// (a local feed and its keys): any process of this user can set them
+        /// with launchctl setenv. Dev runs (e2e_update.sh) use --python.
         public init(command: BrainLaunch.Command, environment: [String: String] = ProcessInfo.processInfo.environment) {
             let python = command.arguments.prefix { $0 != "-m" }
             var flags = Array(python)
             if !flags.contains("-I") && command.arguments.first != "run" { flags.insert("-I", at: 0) }
-            self.init(executable: command.executable, prefix: flags, environment: environment)
+            var env = environment
+            if command.bundled {
+                for key in env.keys where key.hasPrefix(Self.testHookPrefix) { env[key] = nil }
+            }
+            self.init(executable: command.executable, prefix: flags, environment: env)
         }
+
+        /// BEYPILOT_UPDATE_TEST_FEED and BEYPILOT_UPDATE_TEST_KEYS (src/beypilot/update.py).
+        static let testHookPrefix = "BEYPILOT_UPDATE_TEST_"
 
         public func run(_ arguments: [String], timeout: TimeInterval,
                         progress: @escaping (Int64, Int64) -> Void = { _, _ in }) -> Data? {
