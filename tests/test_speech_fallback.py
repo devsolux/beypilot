@@ -144,13 +144,10 @@ def test_downloaded_picks_a_ready_model_other_than_the_configured_one(monkeypatc
     assert local_speech.downloaded() is None
 
 
-def test_the_app_side_contract_is_in_the_protocol_doc():
+def test_the_app_side_contract_is_in_the_protocol():
     from pathlib import Path
 
-    # docs/ is the dev repo's; the public tree's docs/ is the website.
-    path = Path(__file__).resolve().parents[1] / "docs" / "PROTOCOL.md"
-    if not path.is_file():
-        pytest.skip("no docs/PROTOCOL.md in this tree")
+    path = Path(__file__).resolve().parents[1] / "protocol" / "beypilot-protocol.v1.json"
     assert "speech_fallback" in path.read_text(encoding="utf-8")
 
 

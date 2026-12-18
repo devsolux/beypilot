@@ -4,7 +4,7 @@ import Foundation
 ///
 /// Stored only in `~/.beypilot/memory.json` (folder 0700, file 0600). It
 /// leaves the Mac only inside the planner prompt sent to the model the user
-/// chose (`memory.set`, PROTOCOL.md). Viewable and clearable in Settings.
+/// chose (`memory.set`, protocol/beypilot-protocol.v1.json). Viewable and clearable in Settings.
 public final class MemoryStore {
     public struct Entry: Codable, Equatable, Sendable, Identifiable {
         public var text: String

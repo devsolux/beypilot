@@ -1,4 +1,4 @@
-"""Accessibility element tables from the client (`ax.elements`, PROTOCOL.md).
+"""Accessibility element tables from the client (`ax.elements`, protocol/beypilot-protocol.v1.json).
 
 The client reads the target app's accessibility tree into a numbered table
 (id, role, name, value, enabled, rect in the frame's pixels) and pushes it

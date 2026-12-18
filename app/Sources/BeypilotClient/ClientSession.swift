@@ -113,7 +113,7 @@ public struct SessionEvents {
     public init() {}
 }
 
-/// The client half of PROTOCOL.md: streams frames up, runs commands down,
+/// The client half of the protocol (protocol/): streams frames up, runs commands down,
 /// acknowledges every line, NACKs on user input, releases held input on stop.
 public final class ClientSession {
     public let config: SessionConfig
