@@ -212,15 +212,14 @@ import Testing
         #expect(Disclosure.ollamaBaseURL(env: [:], configText: nil) == nil)
     }
 
-    /// Stored as the accepted set; an install that accepted the old plain
-    /// flag counts as accepted for the current recipients (Live off).
-    @Test func consentLoadsTheSetOrMigratesTheOldFlag() {
-        #expect(Disclosure.Consent.load(stored: ["OpenAI"], legacyAccepted: true, legacyRecipients: { ["X"] }).stored == ["OpenAI"])
-        let migrated = Disclosure.Consent.load(stored: nil, legacyAccepted: true, legacyRecipients: { ["OpenAI"] })
-        #expect(migrated.covers(["OpenAI"]))
-        #expect(!migrated.covers(["OpenAI", "Google"]))  // Live on still asks
-        #expect(Disclosure.Consent.load(stored: nil, legacyAccepted: false, legacyRecipients: { ["OpenAI"] }).accepted == nil)
-        #expect(Disclosure.Consent.load(stored: [], legacyAccepted: false, legacyRecipients: { [] }).covers([]))
+    /// Stored as the accepted set, nil before the first acceptance.
+    @Test func consentLoadsTheStoredSet() {
+        let loaded = Disclosure.Consent(stored: ["OpenAI"])
+        #expect(loaded.stored == ["OpenAI"])
+        #expect(loaded.covers(["OpenAI"]))
+        #expect(!loaded.covers(["OpenAI", "Google"]))  // Live on still asks
+        #expect(Disclosure.Consent(stored: nil).accepted == nil)
+        #expect(Disclosure.Consent(stored: []).covers([]))
     }
 
     /// A router passes the request to another company: name both.

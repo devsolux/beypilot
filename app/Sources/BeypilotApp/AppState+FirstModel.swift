@@ -42,13 +42,6 @@ extension AppState {
         }
     }
 
-    /// Settings left by an install from before the first-model pick (which
-    /// saved the provider only when it changed). Only a fresh install with
-    /// none of them gets the pick.
-    static func existingInstall(_ d: UserDefaults) -> Bool {
-        d.bool(forKey: "onboarded") || ["model", "disclosureRecipients", "disclosureAccepted"].contains { d.object(forKey: $0) != nil }
-    }
-
     func applyFirstModel(_ pick: (provider: String, model: String)) {
         guard pick.provider != provider || pick.model != model else { return }
         pickingFirstModel = true

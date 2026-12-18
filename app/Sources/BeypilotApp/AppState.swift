@@ -467,15 +467,6 @@ final class AppState: ObservableObject {
         if let saved = d.string(forKey: "provider") {
             provider = saved
             model = d.string(forKey: "model") ?? BrainLaunch.provider(named: saved).defaultModel
-        } else if Self.existingInstall(d) {
-            // An install from before the first-model pick saved the provider
-            // only when it changed: its implicit choice was OpenAI. Keep it
-            // (and save it), so the consent it gave names the same company.
-            let kept = d.string(forKey: "model") ?? "gpt-6-luna"
-            provider = "OpenAI"
-            model = kept
-            d.set("OpenAI", forKey: "provider")
-            d.set(kept, forKey: "model")
         } else {
             // Never chosen: the first model that works with what is already on
             // this Mac (saved keys now; the Codex and Ollama checks refine it
@@ -485,8 +476,8 @@ final class AppState: ObservableObject {
                                                  ollamaModels: [])
             provider = first.provider
             model = first.model
-            // didSet does not run in init: save the pick, or the next launch
-            // would see an existing install and fall back to OpenAI.
+            // didSet does not run in init: save the pick, so the next launch
+            // keeps it.
             d.set(first.provider, forKey: "provider")
             d.set(first.model, forKey: "model")
             d.set(true, forKey: "providerPickedForMe")
@@ -505,7 +496,7 @@ final class AppState: ObservableObject {
         onboarded = d.bool(forKey: "onboarded")
         captureMode = CaptureMode(rawValue: d.string(forKey: "captureMode") ?? "") ?? .defaultMode
         privateApp = d.string(forKey: "privateApp") ?? ""
-        consent = Disclosure.Consent()
+        consent = Disclosure.Consent(stored: d.stringArray(forKey: "disclosureRecipients"))
         speechModel = LocalSpeechModel.named(d.string(forKey: "speechModel"))?.id ?? ""
         liveProvider = LiveProviders.forApp(d.string(forKey: "liveProvider"))
         autoStartBrain = d.object(forKey: "autoStartBrain") as? Bool ?? true
@@ -519,16 +510,6 @@ final class AppState: ObservableObject {
         voiceRate = d.object(forKey: "voiceRate") as? Double ?? 0.5
         pointerTolerance = PointerTolerance(rawValue: d.string(forKey: "pointerTolerance") ?? "") ?? .standard
         tasks = HistoryStore.load()
-        // Before the set existed a plain flag was stored. An old `true`
-        // counts as accepted for the current recipients (Live off): turning
-        // Live on, or a new company, asks again.
-        consent = Disclosure.Consent.load(stored: d.stringArray(forKey: "disclosureRecipients"),
-                                          legacyAccepted: d.bool(forKey: "disclosureAccepted"),
-                                          legacyRecipients: { self.recipients(includeLive: false) })
-        if d.object(forKey: "disclosureAccepted") != nil {
-            d.set(consent.stored, forKey: "disclosureRecipients")
-            d.removeObject(forKey: "disclosureAccepted")
-        }
         if talkMoved { talkMovedNote = SystemShortcuts.movedNote() }
         Theme.Buddy.speed = cursorSpeed  // didSet does not run in init
         overlay.drawing.setVisibleToModel(drawingsVisible)

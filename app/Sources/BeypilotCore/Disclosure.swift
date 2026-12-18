@@ -306,13 +306,8 @@ public enum Disclosure {
         /// The stored form (sorted names), nil before the first acceptance.
         public var stored: [String]? { accepted.map { $0.sorted() } }
 
-        /// From UserDefaults. `legacyAccepted` is the old plain flag: an
-        /// install that accepted before the set existed agreed to what that
-        /// screen named, `legacyRecipients`.
-        public static func load(stored: [String]?, legacyAccepted: Bool, legacyRecipients: () -> [String]) -> Consent {
-            if let stored { return Consent(accepted: Set(stored)) }
-            return legacyAccepted ? Consent(accepted: Set(legacyRecipients())) : Consent()
-        }
+        /// From the stored form (nil: never accepted).
+        public init(stored: [String]?) { self.init(accepted: stored.map(Set.init)) }
     }
 
     /// The extra line when the disclosure is shown again: who is new.
