@@ -152,7 +152,7 @@
         "owner_nonce": {"type": "string", "pattern": "^[A-Za-z0-9]{32,128}$", "description": "Fresh per session, from the app that started the brain only."},
         "owner_proof": {"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "hex HMAC-SHA256(owner token, \"beypilot owner app\\n\" + owner_nonce). The token itself is never sent."}
       },
-      "examples": [{"client": "Beypilot.app/0.3", "displays": [{"id": 1, "width_pt": 1512, "height_pt": 982, "scale": 2, "origin": [0, 0]}], "modes": ["dry-run"], "mode": "dry-run", "input_backend": "dry-run", "capabilities": ["ax.query", "ax.elements", "live", "voice.out"]}]
+      "examples": [{"client": "Beypilot.app/1.0.0", "displays": [{"id": 1, "width_pt": 1512, "height_pt": 982, "scale": 2, "origin": [0, 0]}], "modes": ["dry-run"], "mode": "dry-run", "input_backend": "dry-run", "capabilities": ["ax.query", "ax.elements", "live", "voice.out"]}]
     },
     "Display": {
       "x-swift": "DisplayInfo", "x-direction": "client-to-brain",
@@ -384,7 +384,7 @@
         "voice_local": {"type": "boolean", "description": "speech-to-text runs on this Mac (whisper-local); Live is refused"},
         "owner_proof": {"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "Only to the session that proved the owner token: hex HMAC-SHA256(owner token, \"beypilot owner brain\\n\" + owner_nonce). The app sends nothing else until it checks."}
       },
-      "examples": [{"session": "s_1", "brain": "beypilot/0.2", "provider": "fake:demo", "decider": "local", "stt": "off", "voice_local": false}]
+      "examples": [{"session": "s_1", "brain": "beypilot/1.0.0", "provider": "fake:demo", "decider": "local", "stt": "off", "voice_local": false}]
     },
     "LabelUpdated": {
       "x-events": ["computer.label.updated"], "x-direction": "brain-to-client", "x-swift": "LabelUpdated",

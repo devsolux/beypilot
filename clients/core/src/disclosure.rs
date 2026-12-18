@@ -213,7 +213,7 @@ mod tests {
     fn created(provider: &str, decider: &str, stt: &str, voice_local: bool) -> SessionCreated {
         SessionCreated {
             session: "s".into(),
-            brain: "beypilot/0.2".into(),
+            brain: "beypilot/1.0.0".into(),
             provider: Some(provider.into()),
             decider: Some(decider.into()),
             stt: Some(stt.into()),

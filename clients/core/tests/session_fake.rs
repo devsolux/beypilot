@@ -64,7 +64,7 @@ fn session(mode: Mode, private: bool) -> (Client<MemTransport>, Brain, FakeHandl
         };
     }
     let mut brain = Brain(brain_end);
-    brain.say("session.created", json!({"session": "s_1", "brain": "beypilot/0.2"}));
+    brain.say("session.created", json!({"session": "s_1", "brain": "beypilot/1.0.0"}));
     let mut c = Client::new(cfg, client_end, backends);
     c.start(Duration::from_secs(1)).unwrap();
     let create = brain.expect("session.create");
@@ -549,7 +549,7 @@ fn each_capture_cycle_reads_the_live_display_layout() {
 fn session_create_carries_the_platform() {
     let (client_end, brain_end) = mem_pair();
     let mut brain = Brain(brain_end);
-    brain.say("session.created", json!({"session": "s_1", "brain": "beypilot/0.2"}));
+    brain.say("session.created", json!({"session": "s_1", "brain": "beypilot/1.0.0"}));
     let mut c = Client::new(
         ClientConfig::new("beypilot-windows/0.1"),
         client_end,
@@ -560,7 +560,7 @@ fn session_create_carries_the_platform() {
     let (_, mut brain2) = {
         let (client_end, brain_end) = mem_pair();
         let mut b = Brain(brain_end);
-        b.say("session.created", json!({"session": "s_2", "brain": "beypilot/0.2"}));
+        b.say("session.created", json!({"session": "s_2", "brain": "beypilot/1.0.0"}));
         let mut c = Client::new(
             ClientConfig::new("beypilot-test/0.1"),
             client_end,
@@ -583,7 +583,7 @@ fn drive_session() -> (Client<MemTransport>, Brain, FakeHandles) {
     cfg.mode = Mode::Drive;
     cfg.drive_consent = true;
     let mut brain = Brain(brain_end);
-    brain.say("session.created", json!({"session": "s_1", "brain": "beypilot/0.2"}));
+    brain.say("session.created", json!({"session": "s_1", "brain": "beypilot/1.0.0"}));
     let mut c = Client::new(cfg, client_end, backends);
     c.start(Duration::from_secs(1)).unwrap();
     brain.expect("session.create");
@@ -944,7 +944,7 @@ fn off_target_session(client: &str, mode: Mode, error: &'static str) -> (Client<
         name: "FixtureApp".into(),
     };
     let mut brain = Brain(brain_end);
-    brain.say("session.created", json!({"session": "s_1", "brain": "beypilot/0.2"}));
+    brain.say("session.created", json!({"session": "s_1", "brain": "beypilot/1.0.0"}));
     let mut c = Client::new(cfg, client_end, backends);
     c.start(T).unwrap();
     brain.expect("session.create");

@@ -117,7 +117,7 @@ fn dry_run_demo_with_the_real_brain_posts_nothing() {
     let t = WsTransport::connect(&b.url, Duration::from_secs(5)).unwrap();
     let mut c = Client::new(ClientConfig::new("beypilot-test/0.1"), t, backends);
     let created = c.start(Duration::from_secs(5)).unwrap();
-    assert_eq!(created.brain, "beypilot/0.2");
+    assert_eq!(created.brain, format!("beypilot/{}", env!("CARGO_PKG_VERSION")));
     run_demo(&mut c);
     let lines: Vec<&str> = c.results.iter().map(|r| r.cmd_id.as_str()).collect();
     assert!(c.results.len() >= 4, "{lines:?}");

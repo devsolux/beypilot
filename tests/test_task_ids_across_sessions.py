@@ -25,6 +25,7 @@ from contextlib import asynccontextmanager
 from test_server import send, until
 from ws_test_server import APP_OWNER_TOKEN, owner_fields, socket_dir, ws_connection
 
+from beypilot import __version__
 from beypilot.config import Config
 from beypilot.server import Hub
 from beypilot.tasks import TaskStore
@@ -60,7 +61,7 @@ async def app_session(hub, tmp, name):
     before = set(hub.sessions)
     async with ws_connection(hub.websocket, f"{tmp}/{name}") as ws:
         await send(ws, "session.create", mode="dry-run", modes=["dry-run"], **owner_fields())
-        await until(ws, "session.created", brain="beypilot/0.2")
+        await until(ws, "session.created", brain=f"beypilot/{__version__}")
         (s,) = set(hub.sessions) - before
         yield ws, s
     for _ in range(100):  # the brain drops the session when the socket closes

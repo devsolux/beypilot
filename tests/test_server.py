@@ -12,6 +12,7 @@ from mcp.client import Client
 from brain_host import as_brain_host
 from ws_test_server import APP_OWNER_TOKEN, owner_fields, socket_dir, ws_connection
 
+from beypilot import __version__
 from beypilot.config import Config
 from beypilot.mcp import build
 from beypilot.decide.fake import FakeDecider
@@ -69,7 +70,7 @@ async def client(mode="dry-run", **create):
                 modes=["dry-run", "background", "drive"],
                 **create,
             )
-            await until(ws, "session.created", brain="beypilot/0.2")
+            await until(ws, "session.created", brain=f"beypilot/{__version__}")
             await until(ws, "computer.label.updated", label="Listening")
             await ws.send(frame())
             await send(ws, "media.frame.meta", seq=17, display=7)

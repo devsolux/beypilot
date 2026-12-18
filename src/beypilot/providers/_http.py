@@ -9,6 +9,7 @@ from collections.abc import AsyncIterator
 
 import httpx
 
+from .. import __version__
 from ..config import _is_loopback
 from ..redact import redact_provider_text
 from .base import ProviderError, StreamTiming, parse_retry_after
@@ -31,7 +32,7 @@ def timeout_for(url: str) -> httpx.Timeout:
     return LOCAL_TIMEOUT if host and _is_loopback(host) else DEFAULT_TIMEOUT
 
 
-USER_AGENT = "beypilot/0.1"
+USER_AGENT = f"beypilot/{__version__}"
 
 # base URL -> (event loop, pooled client). An httpx.AsyncClient belongs to
 # the loop that first used it (its pool holds loop-owned sockets and locks),
