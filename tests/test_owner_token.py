@@ -14,7 +14,15 @@ from test_server import client, send
 from ws_test_server import APP_OWNER_TOKEN, owner_fields, socket_dir, ws_connection
 
 from beypilot.config import Config
-from beypilot.server import OWNER_APP_ROLE, OWNER_BRAIN_ROLE, OWNER_TOKEN_ENV, Hub, owner_proof, take_owner_token
+from beypilot.server import (
+    OWNER_APP_ROLE,
+    OWNER_BRAIN_ROLE,
+    OWNER_TOKEN_ENV,
+    Hub,
+    OwnerTokenError,
+    owner_proof,
+    take_owner_token,
+)
 from beypilot.server.session import LiveStartError, Session
 
 STRANGERS = [
@@ -205,7 +213,11 @@ def test_the_owner_token_leaves_the_environment_and_the_session_data(monkeypatch
     assert take_owner_token() == APP_OWNER_TOKEN
     assert OWNER_TOKEN_ENV not in __import__("os").environ  # programs the brain starts never see it
     monkeypatch.setenv(OWNER_TOKEN_ENV, "short")
-    assert take_owner_token() is None  # too short to be the app's random token
+    with pytest.raises(OwnerTokenError, match="too short"):  # never ignored: that would open the brain to all
+        take_owner_token()
+    assert OWNER_TOKEN_ENV not in __import__("os").environ
+    monkeypatch.setenv(OWNER_TOKEN_ENV, "")
+    assert take_owner_token() is None
     hub = Hub(Config(), owner_token=APP_OWNER_TOKEN)
     data = {**owner_fields(), "owner_token": APP_OWNER_TOKEN, "modes": ["dry-run"]}
     assert hub.is_owner(data)

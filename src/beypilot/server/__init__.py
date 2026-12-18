@@ -57,9 +57,25 @@ OWNER_APP_ROLE = b"beypilot owner app\n"
 OWNER_BRAIN_ROLE = b"beypilot owner brain\n"
 
 
+class OwnerTokenError(ValueError):
+    """A launcher gave a token that cannot be the 32 random bytes it makes."""
+
+
 def take_owner_token() -> str | None:
+    """The launcher's token, taken out of the environment so no program the
+    brain starts sees it. None: no launcher, any local client may connect.
+    A token that is set but too short is refused rather than ignored, which
+    would leave the brain open to every local client its launcher meant to
+    keep out."""
     token = os.environ.pop(OWNER_TOKEN_ENV, None)
-    return token if token and len(token) >= 32 else None
+    if token is None or token == "":
+        return None
+    if len(token) < 32:
+        raise OwnerTokenError(
+            f"{OWNER_TOKEN_ENV} is set but too short to be a launcher's token (at least 32 characters), so the brain "
+            "did not start. Start Beypilot from its app or launcher, or unset the variable."
+        )
+    return token
 
 
 def owner_proof(token: str, role: bytes, nonce: str) -> str:
@@ -269,8 +285,8 @@ def ws_logger() -> logging.Logger:
     return logging.getLogger("beypilot.server.ws")
 
 
-async def serve(host, port, cfg):
-    hub = Hub(cfg, owner_token=take_owner_token())
+async def serve(host, port, cfg, owner_token: str | None = None):
+    hub = Hub(cfg, owner_token=owner_token)
     path = socket_path(port)
     async with listen(hub.websocket, host, port, max_size=8 << 20, origins=[None], logger=ws_logger()):
         if sys.platform == "win32":

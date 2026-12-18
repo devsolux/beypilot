@@ -1847,12 +1847,29 @@ def cmd_serve(args):
     if not 0 <= args.port <= 65535:
         print(f"error: port must be 0-65535, got {args.port}", file=sys.stderr)
         return 2
+    # The session carries the screen, the element tables and the commands in
+    # clear text: it never leaves this computer.
+    from .config import _is_loopback
+
+    if not _is_loopback(args.host):
+        print(
+            f"error: the brain listens only on this computer (127.0.0.1, ::1 or localhost), not {args.host}",
+            file=sys.stderr,
+        )
+        return 2
+    from .server import OwnerTokenError, take_owner_token
+
+    try:
+        owner_token = take_owner_token()
+    except OwnerTokenError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     print(
         f"brain listening on ws://{args.host}:{args.port}/v1/session (provider={cfg.provider} decider={cfg.decider})",
         flush=True,
     )
     try:
-        asyncio.run(serve(args.host, args.port, cfg))
+        asyncio.run(serve(args.host, args.port, cfg, owner_token))
     except OSError as exc:
         # 48 on macOS, 98 on Linux; Windows sockets report WSAEADDRINUSE (10048).
         if exc.errno in (errno.EADDRINUSE, getattr(errno, "WSAEADDRINUSE", None)):

@@ -20,10 +20,23 @@ def test_a_port_outside_the_range_is_refused(port, capsys, tmp_path, monkeypatch
     assert "Traceback" not in err
 
 
-def test_a_host_that_cannot_be_resolved_is_refused(capsys, tmp_path, monkeypatch):
+@pytest.mark.parametrize("host", ["not a host", "0.0.0.0", "::", "192.0.2.7", "example.com"])
+def test_a_host_beyond_this_computer_is_refused(host, capsys, tmp_path, monkeypatch):
+    """The session carries the screen in clear text: it never listens beyond
+    this computer, whatever --host says."""
     monkeypatch.setenv("BEYPILOT_DATA_DIR", str(tmp_path / "data"))
-    rc = main(["serve", "--host", "not a host", "--port", "8765"])
+    rc = main(["serve", "--host", host, "--port", "8765"])
     err = capsys.readouterr().err
     assert rc == 2
-    assert "cannot listen on not a host:8765" in err
+    assert f"listens only on this computer (127.0.0.1, ::1 or localhost), not {host}" in err
     assert "Traceback" not in err
+
+
+def test_a_short_owner_token_stops_the_brain_before_it_listens(capsys, tmp_path, monkeypatch):
+    monkeypatch.setenv("BEYPILOT_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("BEYPILOT_OWNER_TOKEN", "short")
+    rc = main(["serve", "--port", "8765"])
+    err = capsys.readouterr().err
+    assert rc == 2
+    assert "BEYPILOT_OWNER_TOKEN is set but too short" in err
+    assert "brain listening" not in capsys.readouterr().out
