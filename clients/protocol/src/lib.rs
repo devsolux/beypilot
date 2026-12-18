@@ -375,8 +375,6 @@ pub struct WireCommand {
     pub cmd_id: String,
     pub line: String,
     #[serde(default)]
-    pub seq: Option<u32>,
-    #[serde(default)]
     pub frame_seq: Option<u32>,
     #[serde(default)]
     pub mode: Option<Mode>,
@@ -514,7 +512,7 @@ mod tests {
     #[test]
     fn parses_commands_and_rejects_unknown_events() {
         let text = r#"{"type":"computer.commands","id":"e","session":"s","ts":1,
-            "data":{"cmds":[{"cmd_id":"c1","line":"click 10 20","seq":3,"frame_seq":3,"mode":"dry-run",
+            "data":{"cmds":[{"cmd_id":"c1","line":"click 10 20","frame_seq":3,"mode":"dry-run",
             "target":{"x":10,"y":20,"display":1}}]}}"#;
         match BrainEvent::parse(text).unwrap() {
             BrainEvent::Commands(c) => {

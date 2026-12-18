@@ -107,7 +107,7 @@ def test_streaming_and_audio(monkeypatch):
             await until(ws, "computer.safety.started")
             await until(ws, "computer.safety.finished", outcome="allow")
             c = (await until(ws, "computer.commands"))["cmds"][0]
-            assert c["seq"] == 17 and c["target"] == dict(x=4, y=6, display=7)
+            assert c["frame_seq"] == 17 and c["target"] == dict(x=4, y=6, display=7)
             await ack(ws, c)
             assert (await until(ws, "clock.report"))["disp"] >= 0
             ready.set()
@@ -132,7 +132,7 @@ def test_nack_stops_pending_and_requires_fresh_frame():
             # only ticks every ~15.6 ms: wait one tick so this frame is newer.
             await asyncio.sleep(0.02)
             await ws.send(frame(18))
-            assert (await until(ws, "computer.commands"))["cmds"][0]["seq"] == 18
+            assert (await until(ws, "computer.commands"))["cmds"][0]["frame_seq"] == 18
 
     asyncio.run(run())
 
@@ -223,7 +223,7 @@ def test_stale_replans(monkeypatch):
             await ws.send(frame(18, "red"))
             await ack(ws, c, False)
             c = (await until(ws, "computer.commands"))["cmds"][0]
-            assert c["seq"] == 18 and c["line"] == 'done "new"'
+            assert c["frame_seq"] == 18 and c["line"] == 'done "new"'
             await ack(ws, c)
             await until(ws, "task.updated", state="done")
 
@@ -498,7 +498,7 @@ def test_malformed_media_does_not_end_session():
                 await until(ws, "error", code="bad_event")
             await ws.send(frame(18))
             await send(ws, "input.text.append", text="continue")
-            assert (await until(ws, "computer.commands"))["cmds"][0]["seq"] == 18
+            assert (await until(ws, "computer.commands"))["cmds"][0]["frame_seq"] == 18
 
     asyncio.run(run())
 

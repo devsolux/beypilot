@@ -128,23 +128,21 @@ fn commands_inherit_the_batch_frame_unless_they_name_their_own() {
 
     let results = send(json!({"frame_seq": 1, "cmds": [
         {"cmd_id": "batch", "line": "click 10 20"},
-        {"cmd_id": "legacy", "line": "click 10 20", "seq": 99},
-        {"cmd_id": "own", "line": "click 10 20", "frame_seq": 0, "seq": 1}
+        {"cmd_id": "own", "line": "click 10 20", "frame_seq": 0}
     ]}));
     assert_eq!(results[0]["ok"], true, "{results}");
     assert_eq!(results[0]["observed"]["planned"][0], "mouse_move 10.5 20.5");
-    assert_eq!(results[1]["ok"], true);
-    assert_eq!(results[2]["error"], "no_frame_mapping");
+    assert_eq!(results[1]["error"], "no_frame_mapping");
 
     let results = send(json!({"frame_seq": 99, "cmds": [
         {"cmd_id": "override", "line": "click 10 20", "frame_seq": 1},
-        {"cmd_id": "unavailable", "line": "click 10 20", "seq": 1}
+        {"cmd_id": "unavailable", "line": "click 10 20"}
     ]}));
     assert_eq!(results[0]["ok"], true);
     assert_eq!(results[1]["error"], "no_frame_mapping");
 
     let results = send(json!({"cmds": [
-        {"cmd_id": "legacy", "line": "click 10 20", "seq": 1},
+        {"cmd_id": "own", "line": "click 10 20", "frame_seq": 1},
         {"cmd_id": "missing", "line": "click 10 20"}
     ]}));
     assert_eq!(results[0]["ok"], true);

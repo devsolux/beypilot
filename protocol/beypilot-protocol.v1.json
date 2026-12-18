@@ -403,7 +403,7 @@
         "turn": {"type": "string"},
         "frame_seq": {"type": "integer", "minimum": 0}
       },
-      "examples": [{"cmds": [{"cmd_id": "0001", "line": "click 640 360", "seq": 17, "frame_seq": 17, "mode": "dry-run", "target": {"x": 640, "y": 360, "display": 1}}]}]
+      "examples": [{"cmds": [{"cmd_id": "0001", "line": "click 640 360", "frame_seq": 17, "mode": "dry-run", "target": {"x": 640, "y": 360, "display": 1}}]}]
     },
     "WireCommand": {
       "x-swift": "WireCommand", "x-direction": "brain-to-client",
@@ -411,7 +411,6 @@
       "properties": {
         "cmd_id": {"type": "string"},
         "line": {"type": "string"},
-        "seq": {"type": "integer", "minimum": 0},
         "frame_seq": {"type": "integer", "minimum": 0},
         "mode": {"enum": ["dry-run", "background", "drive", "guide"]},
         "target": {"type": "object", "required": ["x", "y"], "additionalProperties": false,
@@ -424,7 +423,7 @@
                   "type": "object", "required": ["png"], "additionalProperties": false,
                   "properties": {"png": {"type": "string", "description": "base64 PNG"}, "width": {"type": "integer", "minimum": 1}, "height": {"type": "integer", "minimum": 1}}}
       },
-      "examples": [{"cmd_id": "0003", "line": "press #2", "seq": 18, "frame_seq": 18, "mode": "background", "element": {"table": "t1", "n": 2}}]
+      "examples": [{"cmd_id": "0003", "line": "press #2", "frame_seq": 18, "mode": "background", "element": {"table": "t1", "n": 2}}]
     },
     "SafetyEvent": {
       "x-events": ["computer.safety.started", "computer.safety.finished"], "x-direction": "brain-to-client", "x-swift": "SafetyEvent",

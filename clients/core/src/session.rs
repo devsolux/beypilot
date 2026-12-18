@@ -544,7 +544,7 @@ impl<T: Transport> Client<T> {
         if let Line::Open { target } = &line {
             return self.open(target);
         }
-        let seq = c.frame_seq.or(c.seq).ok_or("no_frame_mapping")?;
+        let seq = c.frame_seq.ok_or("no_frame_mapping")?;
         let mapping = self
             .frames
             .iter()

@@ -295,7 +295,6 @@ class WireSink(Executor):
         item = dict(
             cmd_id=s.cmd_id,
             line=cmd.raw,
-            seq=frame.seq,
             frame_seq=frame.seq,
             mode=s.mode,
         )
@@ -700,5 +699,5 @@ class SessionBrain(Brain):
             return
         s.serial += 1
         s.cmd_id = f"c_{s.serial:012d}"
-        item = dict(cmd_id=s.cmd_id, line="release mouse", seq=frame.seq, frame_seq=frame.seq, mode=s.mode)
+        item = dict(cmd_id=s.cmd_id, line="release mouse", frame_seq=frame.seq, mode=s.mode)
         await s.emit("computer.commands", cmds=[item])
