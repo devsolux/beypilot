@@ -13,7 +13,7 @@ from contextlib import asynccontextmanager
 import pytest
 
 from beypilot import draw
-from beypilot.brain.prompt import DRAW_SECTION, DRAW_VISIBLE_NOTE, GUIDE_PROMPT, GUIDE_PROMPT_V1, system_prompt
+from beypilot.brain.prompt import DRAW_SECTION, DRAW_VISIBLE_NOTE, GUIDE_PROMPT, GUIDE_PROMPT_POINT, system_prompt
 from beypilot.commands import (
     ELEMENT_REF_VERBS,
     GUIDE_VERBS,
@@ -186,13 +186,6 @@ def test_budget_per_turn_per_window_and_kept():
     assert b.kept_anonymous == 0
 
 
-def test_legacy_lines_go_to_every_client():
-    assert draw.is_legacy(cmd("circle 40 18 12")) and draw.is_legacy(cmd("clear"))
-    assert draw.is_legacy(cmd("highlight 4 10 80 16"))
-    for line in ('circle 40 18 12 "x"', "arrow 1 1 9 9 red", "box 1 1 5 5", "pen 1 1 2 2", 'answer "x"'):
-        assert not draw.is_legacy(cmd(line)), line
-
-
 def test_feedback_lines():
     assert "cleared your drawings" in draw.feedback_line("cleared")
     assert "@save" in draw.feedback_line("moved", ["save"], "client") and "look again" in draw.feedback_line("moved")
@@ -284,7 +277,7 @@ def test_prompts_offer_drawing_only_to_clients_that_draw():
     # The Mac wording: the guide prompts name the client's OS (None: the brain's own).
     guide = system_prompt(guide=True, platform="macos")
     assert guide == GUIDE_PROMPT and 'answer "text"' in guide and "Start with answer" in guide
-    assert system_prompt(guide=True, draw=False, platform="macos") == GUIDE_PROMPT_V1
+    assert system_prompt(guide=True, draw=False, platform="macos") == GUIDE_PROMPT_POINT
     assert DRAW_VISIBLE_NOTE in system_prompt(draw_visible=True) and DRAW_VISIBLE_NOTE not in system_prompt()
     assert DRAW_VISIBLE_NOTE not in system_prompt(draw=False, draw_visible=True)
     assert "box #N" in system_prompt(guide=True, elements=True) and "box #N" not in system_prompt(
@@ -360,19 +353,22 @@ def test_guide_answers_in_writing_and_draws(monkeypatch):
     asyncio.run(run())
 
 
-def test_a_client_without_draw_gets_only_v1_lines(monkeypatch):
+def test_a_client_without_draw_gets_no_ink(monkeypatch):
+    """The Windows and Linux clients and the headless Mac client draw
+    nothing: no shape reaches them, and their guide prompt offers none."""
     as_brain_host(monkeypatch, "macos")
-    planner = FakeProvider(script=['box 4 10 80 16 "Here"\ncircle 40 18 12\nsay "done"\n'])
+    planner = FakeProvider(script=['box 4 10 80 16 "Here"\ncircle 40 18 12\nclear\nsay "done"\n'])
     monkeypatch.setattr("beypilot.server.session.get_provider", lambda *_: planner)
 
     async def run():
         async with client(capabilities=("ax.query",), target=None) as (ws, s):
             await send(ws, "input.text.append", text="where is it")
-            lines = await answer_all(ws, 2)
+            lines = await answer_all(ws, 1)
             await until(ws, "task.updated", state="done")
-            assert lines == ["circle 40 18 12", 'say "done"']
+            assert lines == ['say "done"']
             prompt = planner.calls[0]["messages"][0].content
-            assert prompt == GUIDE_PROMPT_V1 or prompt.startswith(GUIDE_PROMPT_V1[:200])
+            assert prompt == GUIDE_PROMPT_POINT or prompt.startswith(GUIDE_PROMPT_POINT[:200])
+            assert "circle X Y R" not in prompt and "highlight X Y W H" not in prompt
 
     asyncio.run(run())
 

@@ -830,11 +830,10 @@ class Brain:
 
     def _draw_refusal(self, cmd: Command) -> str | None:
         """Why a draw line may not go out (capability, limits), or None."""
-        if not self.cfg.draw and not draw.is_legacy(cmd):
-            return (
-                "this client cannot draw that; use say, point, or plain circle, arrow and highlight "
-                "lines without labels, ids or options"
-            )
+        if not self.cfg.draw:
+            # Only a client that says it draws (capability `draw`) shows ink:
+            # the Windows and Linux clients and the headless Mac client do not.
+            return "this client cannot draw; use say and point"
         return self.draw_budget.check(cmd, self.clock.now())
 
     def draw_event(self, kind: str, ids: list[str] | None = None, by: str = "user") -> None:

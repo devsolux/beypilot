@@ -72,15 +72,6 @@ DRAW_ALIASES = {
 ELEMENT_SHAPES = {"box", "highlight", "circle", "ellipse", "arrow", "step", "label", "card", "answer"}
 ELEMENT_DRAW_VERBS = {f"el_{s}" for s in ELEMENT_SHAPES}
 ALL_DRAW_VERBS = DRAW_VERBS | ELEMENT_DRAW_VERBS
-# What every client has drawn since v1: these, with no option, label or
-# element, go to clients without the `draw` capability too.
-LEGACY_KEYS = {
-    "circle": {"x", "y", "r"},
-    "arrow": {"x1", "y1", "x2", "y2"},
-    "highlight": {"x", "y", "w", "h"},
-    "clear": set(),
-}
-
 MAX_LABEL = 120
 MAX_TEXT = 120
 MAX_CARD = 600
@@ -533,12 +524,6 @@ def to_frame(cmd, width: int, height: int):
     out = Command(cmd.verb, a, cmd.raw, cmd.index, source=cmd.source or cmd.raw)
     out.raw = format_line(out)
     return out
-
-
-def is_legacy(cmd) -> bool:
-    """True for the four v1 ink lines with nothing new on them: every client draws these."""
-    keys = LEGACY_KEYS.get(cmd.verb)
-    return keys is not None and set(cmd.args) <= keys
 
 
 def text_of(cmd) -> str:

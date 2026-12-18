@@ -564,14 +564,17 @@ def test_draw_tool_draws_at_found_targets_and_never_acts():
         s, _ = local_session()
         await s.live_start()
         a = s.live
+        # This local session has no overlay: nothing is drawn, but the target
+        # is found and the line says why it was not drawn.
         circle = await a.tool_draw(['circle @"Search button" 30'])
         click = await a.tool_draw(["click 10 10"])
-        boxed = await a.tool_draw(["box 1 1 5 5 @x"])  # this local session has no overlay to draw it
+        boxed = await a.tool_draw(["box 1 1 5 5 @x"])
         await s.live_stop()
         return circle, click, boxed, s.acted
 
     circle, click, boxed, acted = asyncio.run(run())
-    assert circle["ok"] and circle["done"][0].startswith("circle ") and circle["done"][0].split()[3] == "30"
+    assert circle["done"][0].startswith("circle ") and circle["done"][0].split()[3] == "30"
+    assert not circle["ok"] and "not drawn: this client cannot draw" in circle["done"][0]
     assert not click["ok"] and "not a draw line" in click["error"]
     assert not boxed["ok"] and "not drawn" in boxed["done"][0]
     assert not acted
