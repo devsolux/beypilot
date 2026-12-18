@@ -2,6 +2,8 @@
 
 ## Claude Code
 
+- Stay in this checkout on `main` (AGENTS.md, Working agreements): no
+  worktree sessions or worktree subagents, which make branches of their own.
 - Project skills: each `.claude/skills/<name>` is a link to
   `.agents/skills/<name>`. Edit the files under `.agents/skills/`; there is
   one copy.

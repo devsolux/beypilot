@@ -109,6 +109,13 @@ before calling a change done when you can.
 ## Working agreements
 
 - Keep the diff to the task: no drive-by refactors, renames or reformatting.
+- Work on `main` only. Do not create other branches or worktrees, and push
+  only `main`.
+- Commit in logical steps: one commit per self-contained change (a fix, a
+  feature, a docs update) that builds and passes its tests on its own. Never
+  mix unrelated changes in one commit; stage files by path, not `git add -A`.
+  The subject says what changes, in the imperative and in 72 characters or
+  fewer; the body says why when that is not obvious.
 - Do not commit, push, tag or release unless asked. Never force-push or
   rewrite history.
 - Do not run `make schedule-audit`, create signing identities or change
