@@ -82,7 +82,7 @@ Never edit a lock by hand.
 | Lock | Regenerate | Checked by |
 | --- | --- | --- |
 | `clients/Cargo.lock` | `cargo +1.100.1 generate-lockfile --manifest-path clients/Cargo.toml`, or `cargo update -p <crate>` for one crate | every cargo command runs with `--locked` |
-| `scripts/brain-lock.txt`, `scripts/brain-lock-windows.txt` | `python3 scripts/dmg_brain.py lock` (it sets `MACOSX_DEPLOYMENT_TARGET=14.0`, or uv skips ONNX Runtime's macOS 14 wheels) | `python3 scripts/dmg_brain.py check-lock --target windows`, `tests/test_windows_msi_python.py` |
+| `scripts/brain-lock.txt`, `scripts/brain-lock-windows.txt`, `scripts/brain-lock-linux.txt` | `python3 scripts/dmg_brain.py lock` (it sets `MACOSX_DEPLOYMENT_TARGET=14.0`, or uv skips ONNX Runtime's macOS 14 wheels) | `python3 scripts/dmg_brain.py check-lock --target macos\|windows\|linux` (run by the MSI and AppImage builds; the DMG's `stage` runs the same check), `tests/test_windows_msi_python.py`, `tests/test_linux_appimage_python.py`, `make audit` |
 | `scripts/ci/requirements-tools.txt` | the `uv pip compile` line in `scripts/ci/requirements-tools.in`, with `--upgrade` or after deleting the output, because uv keeps any version it finds there | `make audit` |
 
 Build output is disposable: `clients/target`, `.venv`, `.tools/venv`, tool

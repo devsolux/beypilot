@@ -345,13 +345,15 @@ hook-secrets: git-repo tools-gitleaks
 	@$(TOOLS_BIN)/gitleaks git --pre-commit --staged --no-banner --redact --verbose --exit-code 1 .
 
 # Known vulnerabilities: every exact Python pin (pyproject.toml, all platforms
-# and extras), the DMG's hashed brain lock, the CI tools' lock; then RustSec
-# advisories, licenses and sources (crates.io only) with cargo-deny.
+# and extras), the bundled brain's hashed locks (DMG, MSI, AppImage), the CI
+# tools' lock; then RustSec advisories, licenses and sources (crates.io only)
+# with cargo-deny.
 ci-deps: tools-python tools-cargo-deny
 	$(TPY)/python scripts/ci/gate.py pins --out .scratch/ci/pins.txt
 	$(TPY)/pip-audit --strict --progress-spinner off --no-deps --disable-pip -r .scratch/ci/pins.txt
-	@if [ -f scripts/brain-lock.txt ]; then \
-		$(TPY)/pip-audit --strict --progress-spinner off --require-hashes --disable-pip -r scripts/brain-lock.txt; fi
+	@for lock in scripts/brain-lock.txt scripts/brain-lock-windows.txt scripts/brain-lock-linux.txt; do \
+		echo "pip-audit $$lock"; \
+		$(TPY)/pip-audit --strict --progress-spinner off --require-hashes --disable-pip -r $$lock || exit 1; done
 	$(TPY)/pip-audit --strict --progress-spinner off --require-hashes --disable-pip -r scripts/ci/requirements-tools.txt
 	PATH="$(TOOLCHAIN_BIN):$$PATH" $(TOOLS_BIN)/cargo-deny --manifest-path $(CLIENTS) --locked check
 
