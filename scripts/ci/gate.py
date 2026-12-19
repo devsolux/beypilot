@@ -53,13 +53,18 @@ def pins(out: Path | None) -> list[str]:
 
 
 # ---------------------------------------------------------------- leaks
-# A home folder of a real machine, and an email that is not a placeholder or
-# a GitHub noreply address, in every tracked text file (the website included).
+# A home folder of a real machine, and an email that is not a placeholder, a
+# GitHub noreply address or the login of an SSH remote, in every tracked text
+# file (the website included).
 MACHINE_PATH = re.compile(
     r"/Users/(?!Shared\b)[A-Za-z0-9._-]+|/home/[a-z][a-z0-9._-]+|[A-Z]:\\{1,2}Users\\{1,2}(?!runneradmin\b)\w+"
 )
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[A-Za-z][\w.-]*")
 EMAIL_OK = re.compile(r"@(example\.(com|org|net)|users\.noreply\.github\.com)$")
+# A git host's SSH remote (`git@github.com:owner/repo.git`): `git` is the
+# host's shared login, not a person's address. Only that login, and only
+# with the `:` of a remote after the host.
+GIT_SSH_REMOTE = re.compile(r"git@[\w-]+(?:\.[\w-]+)+:")
 
 
 def tracked_text_files() -> list[Path]:
@@ -74,6 +79,15 @@ def tracked_text_files() -> list[Path]:
     return files
 
 
+def emails(line: str) -> list[str]:
+    """The addresses in `line` that may be a person's."""
+    return [
+        m.group(0)
+        for m in EMAIL.finditer(line)
+        if not EMAIL_OK.search(m.group(0)) and not GIT_SSH_REMOTE.match(line, m.start())
+    ]
+
+
 def leaks() -> list[str]:
     problems = []
     for p in tracked_text_files():
@@ -85,9 +99,8 @@ def leaks() -> list[str]:
         for i, line in enumerate(text.splitlines(), start=1):
             if MACHINE_PATH.search(line):
                 problems.append(f"{rel}:{i}: machine path: {line.strip()[:160]}")
-            for m in EMAIL.finditer(line):
-                if not EMAIL_OK.search(m.group(0)):
-                    problems.append(f"{rel}:{i}: email: {line.strip()[:160]}")
+            for _ in emails(line):
+                problems.append(f"{rel}:{i}: email: {line.strip()[:160]}")
     return problems
 
 

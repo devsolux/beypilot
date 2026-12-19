@@ -137,6 +137,18 @@ def test_leak_patterns(gate):
     for ok in ("a" + "@" + "example.com", "1+a" + "@" + "users.noreply.github.com"):
         assert gate.EMAIL_OK.search(gate.EMAIL.search(ok).group(0))
     assert not gate.EMAIL.search("cargo-deny" + "@" + "0.22.1")  # a version, not an address
+    # A git host's SSH remote names the host's shared `git` login, not a person.
+    assert gate.emails("GIT_REMOTE_SSH ?= git" + "@" + "github.com:owner/repo.git") == []
+    assert gate.emails("url = git" + "@" + "gitlab.example.org:group/repo.git") == []
+    # Only that login, and only as a remote: a person's address stays a leak.
+    for leak in (
+        "someone" + "@" + "mail.test",
+        "someone" + "@" + "mail.test:",
+        "xgit" + "@" + "github.com:owner/repo",
+        "git" + "@" + "github.com wrote this",
+        "git" + "@" + "github.com:owner and someone" + "@" + "mail.test",
+    ):
+        assert gate.emails(leak), leak
 
 
 def test_conflict_markers_are_found(gate, tmp_path):
