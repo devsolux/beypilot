@@ -77,6 +77,7 @@ from ..decide.base import Answer, Decider, MalformedDecision
 from ..decide.local import BACKS_OUT, LocalDecider, normalize, readings, risky
 from ..platforms import resolve_platform
 from ..types import Frame
+from .cmd_reading import windows_cmd_reading
 from .terminal import ask_line
 
 # Running a script straight from the network, however it is spelled:
@@ -719,7 +720,9 @@ def windows_deny(text: str) -> bool:
     same without invisible marks (_windows_search); or main's start-anywhere
     reading (WINDOWS_DENY_TEXT_ANYWHERE) unless start sits in prose. Then
     WINDOWS_DENY_TEXT on _windows_caret_reading, and WINDOWS_DENY_COMMAND and
-    WINDOWS_DENY_LAUNCH on windows_deny_texts: these only add denies."""
+    WINDOWS_DENY_LAUNCH on windows_deny_texts. Last, all three on cmd's
+    reading (windows_cmd_reading: loops, variables and a glued /c), and a
+    text whose cmd reading is too long to read is denied. These only add denies."""
     if _windows_search(WINDOWS_DENY_TEXT, text) or (
         _windows_search(WINDOWS_DENY_TEXT_ANYWHERE, text) and not prose_start(text)
     ):
@@ -731,10 +734,22 @@ def windows_deny(text: str) -> bool:
         read = (text, _CARET.sub("", _CMD_QUOTE_CARET.sub(r"\1", text)))
         if caret not in read and WINDOWS_DENY_TEXT.search(caret):
             return True
-    return any(
-        WIN_COMMAND_WORD.search(t)
-        and (WINDOWS_DENY_COMMAND.search(t) or (WIN_SHELL_WORD.search(t) and WINDOWS_DENY_LAUNCH.search(t)))
-        for t in windows_deny_texts(text)
+    texts = windows_deny_texts(text)
+    if any(_windows_extra(t) for t in texts):
+        return True
+    cmd = windows_cmd_reading(text)
+    if cmd is None:
+        return True
+    cmd = normalize_windows_for_deny(cmd, expand=True)
+    return cmd not in texts and (_windows_search(WINDOWS_DENY_TEXT, cmd) or _windows_extra(cmd))
+
+
+def _windows_extra(text: str) -> bool:
+    """WINDOWS_DENY_COMMAND and WINDOWS_DENY_LAUNCH, each only on a text with
+    the words its match needs (WIN_COMMAND_WORD, WIN_SHELL_WORD)."""
+    return bool(
+        WIN_COMMAND_WORD.search(text)
+        and (WINDOWS_DENY_COMMAND.search(text) or (WIN_SHELL_WORD.search(text) and WINDOWS_DENY_LAUNCH.search(text)))
     )
 
 

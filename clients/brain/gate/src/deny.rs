@@ -2,7 +2,8 @@
 //! Windows shell commands (a Windows client). Port of
 //! `normalize_for_deny`, `DENY_TEXT`, `WINDOWS_DENY_TEXT`,
 //! `WINDOWS_DENY_COMMAND`, `WINDOWS_DENY_LAUNCH` and
-//! `normalize_windows_for_deny` in `beypilot/safety/gate.py`.
+//! `normalize_windows_for_deny` in `beypilot/safety/gate.py`, with cmd's
+//! reading of the text from [`crate::cmd_reading`].
 //!
 //! The patterns are Python's own (`pypatterns.rs`), translated by
 //! `beypilot_pycompat::pattern`
@@ -20,6 +21,7 @@ use beypilot_pycompat::pattern::{Flags, translate};
 use beypilot_pycompat::pyclass::{SPACE, WORD};
 use beypilot_pycompat::text::{digit_value, is_space};
 
+use crate::cmd_reading::windows_cmd_reading;
 use crate::pypatterns;
 use crate::rules::LINE_BREAKS;
 
@@ -352,20 +354,32 @@ fn windows_deny_texts(text: &str) -> Result<Vec<String>, fancy_regex::Error> {
     Ok(out)
 }
 
-/// WINDOWS_DENY_COMMAND and WINDOWS_DENY_LAUNCH on each of
-/// `windows_deny_texts`.
+/// Python `_windows_extra(text)`: WINDOWS_DENY_COMMAND and
+/// WINDOWS_DENY_LAUNCH, each only on a text with the words its match needs.
+fn windows_extra(t: &str) -> Result<bool, fancy_regex::Error> {
+    // Both patterns only on a reading with a command word, and the launch
+    // pattern only with a shell word too, as Python does.
+    Ok(windows_command_word_re().is_match(t)?
+        && (windows_command_re().is_match(t)?
+            || (windows_shell_word_re().is_match(t)? && windows_launch_re().is_match(t)?)))
+}
+
+/// [`windows_extra`] on each of `windows_deny_texts`; then all three
+/// patterns on cmd's reading of the text ([`windows_cmd_reading`], expanded
+/// as `normalize_windows_for_deny` expands), unless it is one of those
+/// texts. A text whose cmd reading is too long to read denies.
 fn windows_extra_search(text: &str) -> Result<bool, fancy_regex::Error> {
-    for t in windows_deny_texts(text)? {
-        // Both patterns only on a reading with a command word, and the
-        // launch pattern only with a shell word too, as Python does.
-        if windows_command_word_re().is_match(&t)?
-            && (windows_command_re().is_match(&t)?
-                || (windows_shell_word_re().is_match(&t)? && windows_launch_re().is_match(&t)?))
-        {
+    let texts = windows_deny_texts(text)?;
+    for t in &texts {
+        if windows_extra(t)? {
             return Ok(true);
         }
     }
-    Ok(false)
+    let Some(cmd) = windows_cmd_reading(text) else {
+        return Ok(true);
+    };
+    let cmd = normalize_windows_for_deny(&cmd, true)?;
+    Ok(!texts.contains(&cmd) && (windows_search_with(windows_deny_re(), &cmd, true)? || windows_extra(&cmd)?))
 }
 
 /// Python `_windows_caret_reading(text)` (public #607): caret and backtick
@@ -460,7 +474,7 @@ pub fn windows_search(text: &str) -> Result<bool, fancy_regex::Error> {
         }
     }
     // Then WINDOWS_DENY_COMMAND and WINDOWS_DENY_LAUNCH on the raw,
-    // normalized and expanded texts.
+    // normalized and expanded texts, and all three on cmd's reading.
     windows_extra_search(text)
 }
 
@@ -470,8 +484,9 @@ pub fn windows_search(text: &str) -> Result<bool, fancy_regex::Error> {
 /// without invisible marks; or main's start-anywhere reading
 /// (`WINDOWS_DENY_TEXT_ANYWHERE`) unless start sits in prose
 /// ([`prose_start`]); then [`windows_caret_reading`], and
-/// `WINDOWS_DENY_COMMAND` and `WINDOWS_DENY_LAUNCH` on `windows_deny_texts`.
-/// An engine error denies.
+/// `WINDOWS_DENY_COMMAND` and `WINDOWS_DENY_LAUNCH` on `windows_deny_texts`;
+/// last, all three on cmd's reading ([`windows_cmd_reading`]), and a text
+/// whose cmd reading is too long to read denies. An engine error denies.
 pub fn windows_deny_text(text: &str) -> bool {
     windows_search(text).unwrap_or(true)
 }

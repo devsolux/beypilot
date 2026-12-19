@@ -1,0 +1,245 @@
+{
+ "about": "cmd's reading of typed text for the Windows deny check (src/beypilot/safety/cmd_reading.py, clients/brain/gate/src/cmd_reading.rs): loop variables, %NAME% and !NAME! with their ~ and = forms, Windows' default variables, and a /c glued to its command. Written by hand and checked against the Python gate by tests/test_gate_cmd_reading.py; clients/brain/gate/tests/cmd_reading.rs requires the same reading, character for character, and the same verdict. reading null: too long to read, denied.",
+ "cases": [
+  {
+   "text": "set a=de&& set b=l&& call %a%%b% C:\\x",
+   "reading": "set a=de&& set b=l&& call del C:\\x",
+   "deny": true
+  },
+  {
+   "text": "cmd /v:on /c \"set a=de&& set b=l&& !a!!b! C:\\x\"",
+   "reading": "cmd /v:on /c \"set a=de&& set b=l&& del C:\\x\"",
+   "deny": true
+  },
+  {
+   "text": "set \"a=d\"&& set b=%a%el&& call %b% C:\\x",
+   "reading": "set \"a=d\"&& set b=%a%el&& call del C:\\x",
+   "deny": true
+  },
+  {
+   "text": "SET X=rd&& CALL %x% /s /q C:\\x",
+   "reading": "SET X=rd&& CALL rd /s /q C:\\x",
+   "deny": true
+  },
+  {
+   "text": "set x=del&& call %%x%% C:\\x",
+   "reading": "set x=del&& call del C:\\x",
+   "deny": true
+  },
+  {
+   "text": "set x=Zel&& call %x:Z=d% C:\\x",
+   "reading": "set x=Zel&& call del C:\\x",
+   "deny": true
+  },
+  {
+   "text": "set x=abcdel&& call %x:*c=% C:\\x",
+   "reading": "set x=abcdel&& call del C:\\x",
+   "deny": true
+  },
+  {
+   "text": "%OS:~3,1%%PATHEXT:~6,1%%ProgramFiles:~13,1% C:\\x",
+   "reading": "dEl C:\\x",
+   "deny": true
+  },
+  {
+   "text": "%COMSPEC:~-7,3% /c del x",
+   "reading": "cmd /c del x",
+   "deny": true
+  },
+  {
+   "text": "\"%COMSPEC:~-7,3%\" /c del x",
+   "reading": "\"cmd\" /c del x",
+   "deny": true
+  },
+  {
+   "text": "%ComSpec:~0,-4% /c rd /s /q C:\\x",
+   "reading": "C:\\WINDOWS\\system32\\cmd /c rd /s /q C:\\x",
+   "deny": true
+  },
+  {
+   "text": "%COMSPEC:~0% /c del x",
+   "reading": "C:\\WINDOWS\\system32\\cmd.exe /c del x",
+   "deny": true
+  },
+  {
+   "text": "start /b %ComSpec:~-7% /c del x",
+   "reading": "start /b cmd.exe /c del x",
+   "deny": true
+  },
+  {
+   "text": "set p=powershell -enc&& call %p% SQBFAFgA",
+   "reading": "set p=powershell -enc&& call powershell -enc SQBFAFgA",
+   "deny": true
+  },
+  {
+   "text": "set \"e=-enc\"&& powershell %e% SQBFAFgA",
+   "reading": "set \"e=-enc\"&& powershell -enc SQBFAFgA",
+   "deny": true
+  },
+  {
+   "text": "cmd /v /c \"set e=-ec&& pwsh !e! SQBFAFgA\"",
+   "reading": "cmd /v /c \"set e=-ec&& pwsh -ec SQBFAFgA\"",
+   "deny": true
+  },
+  {
+   "text": "set p=pow&& call %p%ershell -e SQBFAFgA",
+   "reading": "set p=pow&& call powershell -e SQBFAFgA",
+   "deny": true
+  },
+  {
+   "text": "for %i in (del) do %i C:\\x",
+   "reading": "del C:\\x",
+   "deny": true
+  },
+  {
+   "text": "for %i in (x rd) do %i /s /q C:\\x",
+   "reading": "x /s /q C:\\x\nrd /s /q C:\\x",
+   "deny": true
+  },
+  {
+   "text": "for /f %i in (\"del\") do %i C:\\x",
+   "reading": "del C:\\x",
+   "deny": true
+  },
+  {
+   "text": "for /l %%n in (1,1,1) do for %%c in (del) do %%c C:\\x",
+   "reading": "del C:\\x\ndel C:\\x\ndel C:\\x",
+   "deny": true
+  },
+  {
+   "text": "cmd /c for %i in (del) do %i C:\\x",
+   "reading": "cmd /c del C:\\x",
+   "deny": true
+  },
+  {
+   "text": "for %i in (a) do (\n  echo %i\n  %i\n)\nfor %c in (rd) do (\n%c /s C:\\x\n)",
+   "reading": "(\n  echo a\n  a\n)\n(\nrd /s C:\\x\n)",
+   "deny": true
+  },
+  {
+   "text": "cmd /cdel x",
+   "reading": "cmd /c del x",
+   "deny": true
+  },
+  {
+   "text": "cmd.exe /d /cdel x",
+   "reading": "cmd.exe /d /c del x",
+   "deny": true
+  },
+  {
+   "text": "cmd /krd /s /q C:\\x",
+   "reading": "cmd /k rd /s /q C:\\x",
+   "deny": true
+  },
+  {
+   "text": "cmd,/d,/rdel x",
+   "reading": "cmd,/d,/r del x",
+   "deny": true
+  },
+  {
+   "text": "%COMSPEC% /cdel x",
+   "reading": "C:\\WINDOWS\\system32\\cmd.exe /c del x",
+   "deny": true
+  },
+  {
+   "text": "set PATH=%PATH%;C:\\tools\nset PATH=%PATH%;C:\\bin\necho %PATH%",
+   "reading": "set PATH=%PATH%;C:\\tools\nset PATH=%PATH%;C:\\bin\necho %PATH%;C:\\tools;C:\\bin",
+   "deny": false
+  },
+  {
+   "text": "copy %SystemRoot%\\win.ini C:\\backup",
+   "reading": "copy C:\\WINDOWS\\win.ini C:\\backup",
+   "deny": false
+  },
+  {
+   "text": "for %f in (*.txt) do type %f",
+   "reading": "type *.txt",
+   "deny": false
+  },
+  {
+   "text": "for /f \"tokens=1 delims=,\" %a in (\"x,y\") do echo %a",
+   "reading": "echo x\necho y",
+   "deny": false
+  },
+  {
+   "text": "for /r C:\\src %f in (*.c) do echo %f",
+   "reading": "echo *.c",
+   "deny": false
+  },
+  {
+   "text": "Save 50% on everything! Hurry!",
+   "reading": "Save 50% on everything! Hurry!",
+   "deny": false
+  },
+  {
+   "text": "100%% sure, 50%% done",
+   "reading": "100% sure, 50% done",
+   "deny": false
+  },
+  {
+   "text": "echo %DATE% %TIME% !x! %USERPROFILE%",
+   "reading": "echo %DATE% %TIME% !x! %USERPROFILE%",
+   "deny": false
+  },
+  {
+   "text": "echo %OS:~0,3% %ProgramFiles(x86)% %x:~1,2%",
+   "reading": "echo Win C:\\Program Files (x86) %x:~1,2%",
+   "deny": false
+  },
+  {
+   "text": "set x=abc&& echo %x:b=Z% %x:*b=Q% %x:~-2% %x:~0,-1% %x:~1,1% %x:~9% %x:~-9,1% %x:~a% %x:=y%",
+   "reading": "set x=abc&& echo aZc Qc bc ab b  a %x:~a% %x:=y%",
+   "deny": false
+  },
+  {
+   "text": "set \"x=a&b\"&& echo %x%",
+   "reading": "set \"x=a&b\"&& echo a&b",
+   "deny": false
+  },
+  {
+   "text": "set /a n=1+2&& set /p name=Name? && echo %n%",
+   "reading": "set /a n=1+2&& set /p name=Name? && echo %n%",
+   "deny": false
+  },
+  {
+   "text": "Use cmd /close to finish, then cmdx /cdel",
+   "reading": "Use cmd /c lose to finish, then cmdx /cdel",
+   "deny": false
+  },
+  {
+   "text": "set x=format the report",
+   "reading": "set x=format the report",
+   "deny": false
+  },
+  {
+   "text": "%%%x%%%",
+   "reading": "%%x%%",
+   "deny": false
+  },
+  {
+   "text": "set K=Zel&& call %k:Z=d% C:\\x",
+   "reading": "set K=Zel&& call %k:Z=d% C:\\x",
+   "deny": false
+  },
+  {
+   "text": "set x=İdel&& echo %x:i=d%",
+   "reading": "set x=İdel&& echo İdel",
+   "deny": false
+  },
+  {
+   "text": "echo %über% !é!",
+   "reading": "echo %über% !é!",
+   "deny": false
+  },
+  {
+   "text": "set a=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx&& echo %a%%a%%a%%a%%a%%a%%a%%a%%a%%a%%a%%a%%a%%a%%a%",
+   "reading": null,
+   "deny": true
+  },
+  {
+   "text": "for %i in (a b c d e f g h) do for %j in (a b c d e f g h) do for %k in (a b c d e f g h) do echo %i%j%k padding",
+   "reading": null,
+   "deny": true
+  }
+ ]
+}
