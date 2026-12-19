@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `make bench-everyday` runs the everyday requests bench: ten spoken requests on the first try, with a stub model and a simulated Mac, offline. It prints the score and fails when a result changes from the recorded one. What each case checks is in `tests/bench/everyday_requests/README.md`.
+
 ### Changed
 
 - Background mode: after opening an app, the model is told to type or press keys for it straight away, without clicking first. A click in the window in front would send the keys to that app instead.

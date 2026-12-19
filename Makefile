@@ -20,6 +20,7 @@ help:
 	@echo "make dmg-check   mount it and prove the app runs its bundled brain (scripts/check_dmg.sh)"
 	@echo "make bench-speed end of speech to feedback, first action and written answer, offline (scripts/bench_speed.py)"
 	@echo "make bench-report  BENCHMARKS.md from the raw runs in benchmarks/ (scripts/bench_report.py)"
+	@echo "make bench-everyday  ten everyday spoken requests, first try, stub model and simulated Mac, offline"
 	@echo "make test        Python tests and Swift tests"
 	@echo "make test-all    brain, macOS, Windows and Linux clients, protocol (clients/MONOREPO.md)"
 	@echo "make check-windows  type-check the real Windows backends from any OS (rustup target add x86_64-pc-windows-msvc)"
@@ -423,6 +424,13 @@ bench-speed: venv
 .PHONY: bench-report
 bench-report: venv
 	$(PY) scripts/bench_report.py
+
+# Ten everyday spoken requests, first try, with a stub model and a simulated
+# Mac, offline (tests/bench/everyday_requests/README.md). Prints each case and
+# the score; fails when a result differs from the recorded one.
+.PHONY: bench-everyday
+bench-everyday: venv
+	$(PY) -m pytest -p no:cacheprovider -s tests/bench/everyday_requests
 
 
 # -----------------------------------------------------------------------------
