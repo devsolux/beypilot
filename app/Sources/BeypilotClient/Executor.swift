@@ -228,6 +228,11 @@ public final class Executor {
 
     // MARK: - Target resolution
 
+    /// The app a command at `point` goes to (keys: `point` nil). Waits up to
+    /// `launchWait` for an app a Background `open` is still launching, and
+    /// then remembers it: call it on the executor's queue, never on the main
+    /// thread, whose run loop is what adds that app to NSWorkspace's running
+    /// list. The main thread reads `keysPID` instead.
     public func targetPID(at point: CGPoint?) -> pid_t? {
         if let name = targetApp {
             return Apps.find(name)?.processIdentifier
@@ -241,6 +246,21 @@ public final class Executor {
             lastPID = pid
             return pid
         }
+        if let last = lastPID { return last }
+        if let f = Apps.frontmost?.processIdentifier, f != ownPID { return f }
+        return nil
+    }
+
+    /// Where a key line would go now, for the state report on the main
+    /// thread: `targetPID(at: nil)` without its wait and without changing
+    /// anything. An app a Background `open` is still launching counts once it
+    /// runs; until then the answer is nil (unknown), never the app used
+    /// before or the one in front.
+    public var keysPID: pid_t? {
+        if let name = targetApp {
+            return Apps.find(name)?.processIdentifier
+        }
+        if let path = launchingPath { return runningPID(path) }
         if let last = lastPID { return last }
         if let f = Apps.frontmost?.processIdentifier, f != ownPID { return f }
         return nil

@@ -193,6 +193,38 @@ import Testing
         #expect(!refused.ok && refused.error == "no_target_app" && never.postedCount == 0)
     }
 
+    /// The state report (main thread, every half second) asked
+    /// `targetPID(at: nil)` where keys go. While a Background `open` was still
+    /// launching its app, that waited up to two seconds on the main thread,
+    /// whose run loop is what adds the app to NSWorkspace's running list, and
+    /// it changed the executor's state from outside its queue. `keysPID`
+    /// answers at once and changes nothing.
+    @Test func theStateReportNeverWaitsForALaunchingApp() {
+        let e = Executor(mode: .background, poster: RecordingPoster())
+        e.launchWait = 5
+        e.resolveOpen = { _ in .app(path: "/System/Applications/Calculator.app") }
+        e.performOpen = { _, _ in nil }
+        var running = false
+        var looks = 0
+        e.runningPID = { path in
+            looks += 1
+            return running && path == "/System/Applications/Calculator.app" ? 4343 : nil
+        }
+        #expect(e.execute(.open(target: "Calculator"), mapping: nil).ok)
+        #expect(e.launchingPath == "/System/Applications/Calculator.app")
+        let asked = looks
+        let start = Date()
+        #expect(e.keysPID == nil)  // still launching: unknown, never the app in front
+        #expect(Date().timeIntervalSince(start) < 1 && looks == asked + 1)  // one look, no wait
+        #expect(e.launchingPath == "/System/Applications/Calculator.app" && e.lastPID == nil)
+        running = true
+        #expect(e.keysPID == 4343)
+        #expect(e.launchingPath == "/System/Applications/Calculator.app" && e.lastPID == nil)  // unchanged
+        // The executor's own lookup still takes it over for the keys.
+        #expect(e.targetPID(at: nil) == 4343 && e.launchingPath == nil && e.lastPID == 4343)
+        #expect(e.keysPID == 4343)
+    }
+
     /// Demo parity: "take a screenshot of just the board, now paste that under
     /// the poem". `copy X Y W H` puts the picture the brain cut from the frame
     /// on the clipboard; nothing else is posted.
