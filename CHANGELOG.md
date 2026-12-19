@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Background mode: after opening an app, the model is told to type or press keys for it straight away, without clicking first. A click in the window in front would send the keys to that app instead.
+
 ### Fixed
 
 - Windows: the check that refuses dangerous commands now reads what cmd would run. It sees through `set` and `call`, delayed `!variables!`, `%VAR:~start,length%` and `%VAR:old=new%`, `%COMSPEC%` and other standard Windows variables, encoded PowerShell launches kept in variables, `for` loops, and a `/c` glued to the command (`cmd /cdel`). Both the Python gate and the Rust gate do this. Text that would grow too long to check is refused.

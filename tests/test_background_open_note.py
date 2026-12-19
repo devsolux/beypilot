@@ -115,6 +115,10 @@ def test_background_open_says_the_app_stays_behind_and_keys_go_to_it(monkeypatch
     assert NOTE in told[1] and "Do not open it again" in told[1]
     # The mode hint no longer promises that open switches apps.
     assert "never comes to the front" in told[0] and "switch apps with open" not in told[0]
+    # A click in the window in front would move the keys to that app (the
+    # Mac client's lastPID follows the last click): both texts say to type
+    # straight after the open instead.
+    assert "without clicking first" in told[0] and "without clicking first" in told[1]
 
 
 @pytest.mark.parametrize(
