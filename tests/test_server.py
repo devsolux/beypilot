@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import sys
 from contextlib import asynccontextmanager
 from io import BytesIO
 
@@ -17,7 +18,7 @@ from beypilot.config import Config
 from beypilot.mcp import build
 from beypilot.decide.fake import FakeDecider
 from beypilot.providers.fake import FakeProvider
-from beypilot.server import Hub
+from beypilot.server import CONTROL_LIMIT, Hub, socket_path
 from beypilot.server.session import HEADER, Session
 from beypilot.server.dispatch import WireGate, stale
 from beypilot.commands import parse_line
@@ -720,5 +721,87 @@ def test_a_report_without_a_front_app_clears_the_last_one():
             error = await until(ws, "error", code="insert")
             assert "Private mode inserts only into the shared app" in error["message"]
             assert "frontmost_app" not in s.state
+
+    asyncio.run(run())
+
+
+@pytest.fixture
+def control_home(monkeypatch):
+    """A private ~/.beypilot, short enough for a unix socket path."""
+    if sys.platform == "win32":
+        pytest.skip("Windows has a loopback port here, with its own limit")
+    with socket_dir() as home:
+        monkeypatch.setenv("HOME", home)
+        monkeypatch.delenv("BEYPILOT_PORT", raising=False)
+        yield home
+
+
+@asynccontextmanager
+async def app_brain(port, **create):
+    """A brain with the app connected, its control socket where `serve` puts it."""
+    hub = Hub(Config(provider="fake", decider="fake", stt="fake"), owner_token=APP_OWNER_TOKEN)
+    async with await asyncio.start_unix_server(hub.control, socket_path(port), limit=CONTROL_LIMIT):
+        with socket_dir() as tmp:
+            async with ws_connection(hub.websocket, tmp + "/ws") as ws:
+                create.update(owner_fields(APP_OWNER_TOKEN))
+                await send(ws, "session.create", mode="background", modes=["dry-run", "background"], **create)
+                await until(ws, "session.created")
+                await ws.send(frame())
+                s = next(iter(hub.sessions))
+                await s.ring.wait_first()
+                yield ws, s
+
+
+@pytest.mark.parametrize("port", [8765, 8766, 8775])
+def test_the_bridge_finds_the_app_on_the_port_it_took(control_home, monkeypatch, port):
+    """With 8765 taken (Docker Desktop), the app's brain listens on one of the
+    next ten ports. The bridge missed it, captured the screen itself, and its
+    stop said "stopped" while the app's task went on."""
+    from beypilot.mcp import Bridge
+
+    monkeypatch.setattr("beypilot.mcp.load_config", lambda: pytest.fail("fell back to a session of its own"))
+
+    async def run():
+        async with app_brain(port) as (ws, s):
+            bridge = Bridge()
+            assert (await bridge.call("observe"))["mode"] == "background"
+            s.job = asyncio.create_task(asyncio.sleep(60))  # the app's own task
+            assert await bridge.call("stop") == {"stopped": True}
+            assert s.job.cancelled()
+
+    asyncio.run(run())
+
+
+def test_a_named_port_is_the_only_one_asked(control_home, monkeypatch):
+    from beypilot.mcp import control_ports
+
+    assert control_ports() == list(range(8765, 8776))
+    monkeypatch.setenv("BEYPILOT_PORT", "9001")
+    assert control_ports() == [9001]
+
+
+def test_stop_without_an_app_says_nothing_was_stopped(control_home):
+    from beypilot.mcp import Bridge
+
+    result = asyncio.run(Bridge().call("stop"))
+    assert result["stopped"] is False and "no Beypilot app is connected" in result["reason"]
+
+
+def test_a_long_batch_in_a_non_latin_script_reaches_the_app(control_home):
+    from beypilot.commands import MAX_TYPE_CHARS, quote
+    from beypilot.mcp import Bridge
+
+    lines = ["type " + quote("\u3042" * MAX_TYPE_CHARS)] * 6
+    assert len(json.dumps(lines)) > 64 << 10  # asyncio's own limit
+
+    async def run():
+        async with app_brain(8765) as (ws, s):
+            work = asyncio.create_task(Bridge().call("act", lines=lines))
+            for _ in lines:
+                async with asyncio.timeout(3):
+                    while (event := json.loads(await ws.recv()))["type"] != "computer.commands":
+                        pass
+                await ack(ws, event["data"]["cmds"][0])
+            assert len(await work) == len(lines)
 
     asyncio.run(run())

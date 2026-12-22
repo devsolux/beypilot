@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `beypilot doctor --ping` could print an API key that ended in a line break. Spaces and line breaks around a key are now dropped.
 - Stop ends a pointer server run at once. One more queued click could be sent, and Stop could wait 10 seconds.
 - A mode chosen for one task over MCP is for that task only. A Dry-run preview left your next request in Dry-run.
+- `beypilot mcp` finds the Mac app when port 8765 is taken, and its stop says so when there was nothing to stop. It also accepts long text in scripts such as Japanese.
 - Private mode: Insert checks that the shared app is in front even when the Mac reports no front app.
 - Safety: a decision service that answers with nothing usable, such as a refusal, makes Beypilot ask you first.
 - Safety: buttons that send, delete, pay or sign in are recognized offline in Turkish, Italian, Dutch, Polish and Ukrainian too, and so is a spoken stop.

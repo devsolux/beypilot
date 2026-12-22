@@ -57,6 +57,19 @@ class Decision(BaseModel):
     levels: int | None = Field(None, ge=2, le=10)
 
 
+# When another program holds the brain's usual port, the apps start it on one of
+# the next ten (BrainProcess.fallbackPorts, clients/core).
+DEFAULT_PORT = 8765
+FALLBACK_PORTS = 10
+
+
+def control_ports() -> list[int]:
+    """The ports to look for the app's brain on, the usual one first."""
+    if named := os.getenv("BEYPILOT_PORT"):
+        return [int(named)]
+    return list(range(DEFAULT_PORT, DEFAULT_PORT + FALLBACK_PORTS + 1))
+
+
 class Bridge:
     def __init__(self):
         self.local = None
@@ -82,7 +95,23 @@ class Bridge:
         return reader, writer, token
 
     async def call(self, op, **args):
-        path = socket_path(int(os.getenv("BEYPILOT_PORT", "8765")))
+        for port in control_ports():
+            response = await self._ask(socket_path(port), op, args)
+            if "error" in response:
+                raise ValueError(response["error"])
+            if "value" in response:
+                await self.close()
+                return response["value"]
+        if not self.local:
+            if op == "stop":
+                # Never "stopped" when nothing was: the app's task may still run.
+                return dict(stopped=False, reason="no Beypilot app is connected, and no task was started here")
+            self.local = Session(load_config())
+        return await self.local.call(op, **args)
+
+    async def _ask(self, path, op, args) -> dict:
+        """The answer of the brain behind `path`: a "value" or an "error". Neither
+        when no brain runs there, or one that no app is connected to."""
         conn = None
         if sys.platform == "win32":
             conn = await self._open_windows(path)
@@ -92,27 +121,21 @@ class Bridge:
                 conn = reader, writer, None
             except (FileNotFoundError, ConnectionRefusedError):
                 pass
-        if conn is not None:
-            reader, writer, token = conn
-            request = dict(op=op, **args)
-            if token is not None:
-                request["token"] = token
-            try:
-                writer.write(json.dumps(request).encode() + b"\n")
-                await writer.drain()
-                response = json.loads(await reader.readline())
-            finally:
-                writer.close()
-            if token is not None and response.get("error") == "unauthorized":
-                response = {}  # endpoint file from an older run: use the local session
-            if "error" in response:
-                raise ValueError(response["error"])
-            if "value" in response:
-                await self.close()
-                return response["value"]
-        if not self.local:
-            self.local = Session(load_config())
-        return await self.local.call(op, **args)
+        if conn is None:
+            return {}
+        reader, writer, token = conn
+        request = dict(op=op, **args)
+        if token is not None:
+            request["token"] = token
+        try:
+            writer.write(json.dumps(request).encode() + b"\n")
+            await writer.drain()
+            response = json.loads(await reader.readline())
+        finally:
+            writer.close()
+        if token is not None and response.get("error") == "unauthorized":
+            return {}  # endpoint file from an older run
+        return response
 
 
 def build(bridge=None, *, http=False):
