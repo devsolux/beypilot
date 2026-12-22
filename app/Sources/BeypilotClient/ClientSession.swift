@@ -1280,6 +1280,19 @@ public final class ClientSession {
             finish(cmd, out)
             return
         }
+        if case .open(let name) = command {
+            work.async { [weak self] in
+                // Stopped while this waited on the queue: open nothing.
+                guard let self, self.generation == ticket else { return }
+                backend.open(name, on: self.work, live: { self.generation == ticket }) { out in
+                    DispatchQueue.main.async {
+                        guard self.generation == ticket else { return }
+                        self.finish(cmd, out)
+                    }
+                }
+            }
+            return
+        }
         // The action runs now; the Drop flies to the target alongside it.
         if let pt = command.point, let m = mapping, let o = overlay, config.flyToTargets {
             let g = m.toGlobal(Double(pt.x), Double(pt.y))

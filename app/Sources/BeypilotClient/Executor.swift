@@ -794,7 +794,47 @@ public final class Executor {
     /// forward. A session with a target app opens only that app. Drive
     /// reports only the opened app's display name for verification.
     func open(_ name: String) -> ExecOutcome {
-        func fail(_ why: String) -> ExecOutcome { ExecOutcome(ok: false, error: why, via: "none") }
+        switch planOpen(name) {
+        case .answered(let out): return out
+        case .ask(let target, let kind):
+            let t = clock.now()
+            return opened(target, kind, at: t, error: performOpen(target, mode == .drive))
+        }
+    }
+
+    /// The same without holding `queue` (this executor's; call it there)
+    /// while macOS opens the target, which can take 5 s: a stop waits for that
+    /// queue, and an open posts no input it would have to wait for. Once
+    /// `live` says no (stopped), nothing changes and nobody is told.
+    func open(_ name: String, on queue: DispatchQueue, live: @escaping () -> Bool, done: @escaping (ExecOutcome) -> Void) {
+        injected.begin()
+        selectedAll = nil
+        switch planOpen(name) {
+        case .answered(let out):
+            injected.end()
+            done(out)
+        case .ask(let target, let kind):
+            let t = clock.now(), perform = performOpen, activate = mode == .drive
+            DispatchQueue.global().async {
+                let error = perform(target, activate)
+                queue.async {
+                    self.injected.end()
+                    guard live() else { return }
+                    done(self.opened(target, kind, at: t, error: error))
+                }
+            }
+        }
+    }
+
+    /// What `open` does with a name: an answer right away (refused, or
+    /// Dry-run), or the target to ask macOS for.
+    enum OpenPlan {
+        case answered(ExecOutcome)
+        case ask(OpenTarget, kind: String)
+    }
+
+    func planOpen(_ name: String) -> OpenPlan {
+        func fail(_ why: String) -> OpenPlan { .answered(ExecOutcome(ok: false, error: why, via: "none")) }
         // execute() refuses this first in Guide; kept here too so no path opens an app.
         if mode == .guide { return fail(Self.guideRefusal) }
         let target: OpenTarget
@@ -829,10 +869,14 @@ public final class Executor {
             if targetApp != nil { return fail("off_target_app") }
         }
         if mode == .dryRun {
-            return ExecOutcome(ok: true, via: "dry-run", postedAt: clock.now(), observed: ["open": kind])
+            return .answered(ExecOutcome(ok: true, via: "dry-run", postedAt: clock.now(), observed: ["open": kind]))
         }
-        let t = clock.now()
-        if let err = performOpen(target, mode == .drive) { return fail(err) }
+        return .ask(target, kind: kind)
+    }
+
+    /// macOS answered: `error` nil means `target` was opened at `t`.
+    func opened(_ target: OpenTarget, _ kind: String, at t: Double, error: String?) -> ExecOutcome {
+        if let error { return ExecOutcome(ok: false, error: error, via: "none") }
         // Background opens without bringing the app forward, so nothing says
         // where the next keys go: a `press cmd+l` straight after `open
         // "Safari"` came back as no_target_app, or went to the app used before.

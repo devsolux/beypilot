@@ -46,6 +46,72 @@ import Testing
         #expect(s.acceptsTakeover)
     }
 
+    /// `open` waits up to 5 s for macOS and posts no input. Esc twice used to
+    /// hold the main thread for that whole wait before it told the brain.
+    @MainActor @Test func escTwiceDoesNotWaitForAnAppThatIsOpening() async throws {
+        var config = SessionConfig()
+        config.mode = .drive
+        config.driveConsent = true
+        config.captureEnabled = false
+        let poster = RecordingPoster()
+        let s = ClientSession(config: config, poster: poster)
+        let asked = DispatchSemaphore(value: 0), answer = DispatchSemaphore(value: 0)
+        s.executor.resolveOpen = { _ in .app(path: "/nonexistent/Slow.app") }
+        s.executor.performOpen = { _, _ in
+            asked.signal()
+            return answer.wait(timeout: .now() + 10) == .timedOut ? "open_timeout" : nil
+        }
+        var done: [String] = []
+        s.events.commandDone = { cmd, _ in done.append(cmd.cmd_id) }
+        var sent: [Envelope] = []
+        s.connection.sentTap = { sent.append($0) }
+        // A key still held from before: the stop must let go of it at once.
+        s.queue = [WireCommand(cmdID: "hold", line: "hold shift", frameSeq: nil, mode: "drive")]
+        s.pump()
+        for _ in 0..<300 where done.isEmpty { try await Task.sleep(nanoseconds: 10_000_000) }
+        #expect(!s.executor.held.isEmpty)
+
+        s.queue = [WireCommand(cmdID: "open", line: "open \"Slow\"", frameSeq: nil, mode: "drive"),
+                   WireCommand(cmdID: "after", line: "press a", frameSeq: nil, mode: "drive")]
+        s.pump()
+        #expect(await Task.detached { asked.wait(timeout: .now() + 5) == .success }.value)
+        let t = Date()
+        s.userInput(.killAll)
+        #expect(Date().timeIntervalSince(t) < 1)
+        #expect(s.stopped && s.executor.held.isEmpty)
+        let nack = try #require(sent.last { $0.type == EventType.inputNack }).data
+        #expect(nack["cmd_ids"]?.array?.compactMap(\.string) == ["open", "after"])
+        #expect(nack["released"]?.array?.compactMap(\.string) == ["shift"])
+
+        // The app opens late: no result, and it does not become the app keys go to.
+        answer.signal()
+        try await Task.sleep(nanoseconds: 100_000_000)
+        s.work.sync {}
+        try await Task.sleep(nanoseconds: 50_000_000)
+        #expect(done == ["hold"] && !s.busy && s.executor.lastPID == nil && s.executor.launchingPath == nil)
+        #expect(poster.log.map(\.0.kind) == [.keyDown, .keyUp])  // shift, and nothing after the stop
+    }
+
+    /// Without a stop, `open` still answers and the next line runs after it.
+    @MainActor @Test func openAnswersAndTheNextLineWaitsForIt() async throws {
+        var config = SessionConfig()
+        config.captureEnabled = false
+        config.mode = .drive
+        config.driveConsent = true
+        let poster = RecordingPoster()
+        let s = ClientSession(config: config, poster: poster)
+        s.executor.resolveOpen = { _ in .app(path: "/nonexistent/App.app") }
+        s.executor.performOpen = { _, _ in Thread.sleep(forTimeInterval: 0.1); return poster.log.isEmpty ? nil : "open_failed" }
+        var done: [(String, ExecOutcome)] = []
+        s.events.commandDone = { done.append(($0.cmd_id, $1)) }
+        s.queue = [WireCommand(cmdID: "open", line: "open \"App\"", frameSeq: nil, mode: "drive"),
+                   WireCommand(cmdID: "after", line: "press a", frameSeq: nil, mode: "drive")]
+        s.pump()
+        for _ in 0..<300 where done.count < 2 { try await Task.sleep(nanoseconds: 10_000_000) }
+        #expect(done.map(\.0) == ["open", "after"] && done.allSatisfy(\.1.ok))
+        #expect(done.first?.1.via == "workspace" && poster.log.count == 2)
+    }
+
     @MainActor @Test func typingDuringGuideBackgroundOrConfirmationDoesNotCancelTheTask() {
         for mode in InputMode.allCases {
             var config = SessionConfig()
