@@ -2,7 +2,9 @@
 a window's close button or on a menu item like "Quit Mail" asks at risk 0
 and with confirmations off, as cmd+q and cmd+w do (README "Safety",
 SECURITY.md). Before, only the shortcuts asked, so a page that talked the
-model into clicking Quit lost the user's unsaved work without a question."""
+model into clicking Quit lost the user's unsaved work without a question.
+The same goes for the system's Shut Down, Restart, Log Out and Lock Screen
+items, and for "Don't Save", which throws the work away outright."""
 
 import asyncio
 
@@ -12,7 +14,7 @@ from brain_host import as_brain_host
 
 from beypilot.commands import parse_line
 from beypilot.decide.fake import FakeDecider
-from beypilot.safety.gate import SafetyGate, closes_element
+from beypilot.safety.gate import SafetyGate, closes_element, discards_changes
 
 
 class Table:
@@ -55,6 +57,28 @@ CLOSING = [
     ("macos", el("AXButton", "", subrole="AXCloseButton")),
     ("windows", el("menuitem", "Exit")),
     ("linux", el("menuitem", "Quit")),
+    # The system's menus, in every language the names above cover.
+    *(
+        ("macos", el("AXMenuItem", name))
+        for name in (
+            *("Shut Down…", "Restart…", "Log Out Sam Example…", "Lock Screen"),
+            *("Ausschalten …", "Neustart …", "Sam Example abmelden …", "Bildschirm sperren"),
+            *("Sistemi Kapat…", "Yeniden Başlat…", "Oturumu Kapat…", "Ekranı Kilitle"),
+            *("Apagar equipo…", "Reiniciar…", "Cerrar sesión…", "Bloquear pantalla"),
+            *("Éteindre…", "Redémarrer…", "Fermer la session…", "Verrouiller l’écran"),
+            *("Spegni…", "Riavvia…", "Logout Sam Example…", "Blocca schermo"),
+        )
+    ),
+    *(
+        ("windows", el("menuitem", name))
+        for name in (
+            *("Shut down", "Restart", "Sign out", "Update and restart"),
+            *("Herunterfahren", "Neu starten", "Abmelden", "Aktualisieren und neu starten"),
+            *("Yeniden başlat", "Çıkış yap", "Apagar", "Actualizar y reiniciar"),
+            *("Arrêter", "Se déconnecter", "Arresta il sistema", "Disconnetti"),
+        )
+    ),
+    ("linux", el("menuitem", "Power Off…")),
 ]
 
 
@@ -83,6 +107,14 @@ def test_a_click_by_position_on_the_close_button_asks(monkeypatch, confirmations
         el("AXMenuItem", "Closed Captions"),
         el("AXButton", "Close"),  # a dialog's own Close button: left to the score
         el("AXMenuItem", "Show All Windows"),
+        # An app's own items that only start like the system's.
+        el("AXMenuItem", "Restart Kernel"),
+        el("AXMenuItem", "Restart Numbering"),
+        el("AXMenuItem", "Sign out sheet"),
+        el("AXMenuItem", "Show Log"),
+        el("AXMenuItem", "Log Output"),
+        el("AXMenuItem", "Kernel neu starten"),
+        el("AXMenuItem", "Lock"),
     ],
 )
 def test_items_that_close_nothing_are_left_to_the_score(monkeypatch, element):
@@ -98,3 +130,36 @@ def test_holding_force_quit_asks(monkeypatch):
     gate = SafetyGate(FakeDecider({"risk": 0}), platform="macos")
     v = gate.rule_check(parse_line("hold escape"), ["cmd", "option"])
     assert v is not None and v.action == "confirm" and v.reason.startswith("quits or closes:"), v
+
+
+SAVE_DIALOG = "Do you want to keep this document? Your changes will be lost if you don’t save them."
+DISCARDING = [
+    *("Don’t Save", "Don't Save", "Do Not Save", "Discard Changes", "Discard", "Close without Saving"),
+    *("Nicht sichern", "Nicht speichern", "Änderungen verwerfen", "Ohne Speichern schließen"),
+    *("Kaydetme", "Değişiklikleri at", "Kaydetmeden kapat"),
+    *("No guardar", "Descartar cambios", "Salir sin guardar"),
+    *("Ne pas enregistrer", "Ignorer les modifications", "Quitter sans enregistrer"),
+    *("Non salvare", "Ignora modifiche", "Esci senza salvare"),
+]
+
+
+@pytest.mark.parametrize("name", DISCARDING)
+@pytest.mark.parametrize("confirmations", [True, False])
+def test_throwing_unsaved_changes_away_asks(monkeypatch, name, confirmations):
+    """Before, "Don't Save" ran at risk 0: the gate reads names that start
+    with "Don't" as backing out of a dialog, and the dialog names no risk."""
+    as_brain_host(monkeypatch, "macos")
+    for button in (el("AXButton", name), el("AXButton", name, dialog=SAVE_DIALOG)):
+        for line in ("press #1", "click 15 15", "press space"):
+            v = verdict("macos", line, button, confirmations=confirmations, targets=[button])
+            assert v.action == "confirm" and v.reason.startswith("discards unsaved changes:"), (line, button, v)
+
+
+@pytest.mark.parametrize(
+    "name", ["Save", "Cancel", "Don’t Allow", "Don't show again", "Keep", "Abbrechen", "Sichern", "Kaydet", "Ignora"]
+)
+def test_buttons_that_keep_the_work_are_left_to_the_score(monkeypatch, name):
+    as_brain_host(monkeypatch, "macos")
+    button = el("AXButton", name, dialog=SAVE_DIALOG)
+    assert not discards_changes(button)
+    assert verdict("macos", "press #1", button).action == "allow"

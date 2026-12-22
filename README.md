@@ -168,7 +168,7 @@ Every proposed action passes a safety check on your computer. Models can still m
 
 - **Stop a task** by pressing **Esc twice within one second**. Beypilot releases held keys and buttons. On Wayland, use the stop shortcut your desktop assigned.
 - **Review confirmations.** By default, the Mac app asks before sending messages, deleting items, making purchases or payments, or entering credentials. Choose **Now** to proceed. To skip the action, choose **Cancel** or let the countdown expire.
-- **Check your settings.** You can change these prompts under **Settings → Safety**. Quitting an app or closing a window or tab always requires confirmation.
+- **Check your settings.** You can change these prompts under **Settings → Safety**. Quitting an app, closing a window or tab, leaving without saving, and shutting down, restarting, logging out or locking the computer always require confirmation.
 - **Adjust pointer sensitivity** under **Settings → Safety → Pointer tolerance → Assistive** if a head pointer, gamepad or other device drifts. Deliberate movements, clicks and keystrokes still interrupt Drive and Dry-run.
 
 ## What leaves your computer

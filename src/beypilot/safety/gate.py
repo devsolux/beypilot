@@ -933,6 +933,23 @@ CLOSE_MENU_NAME = re.compile(
     r"|^(?:uscita\s+forzata|esci|chiudi)\b",  # it
     re.IGNORECASE,
 )
+# The system's own menu items end every app at once, and Log Out and Lock
+# Screen have shortcuts that ask (cmd+shift+q, cmd+control+q): the Apple menu,
+# the Windows power and account menus, GNOME's. Words an app's own menu also
+# starts with count only as the whole name ("Restart…", not "Restart Kernel").
+SYSTEM_MENU_NAME = re.compile(
+    # The account's name follows these, or stands before them in German.
+    r"^(?:log\s*out|sign\s*out\s+of)\b|\babmelden[\s.]*$"
+    r"|^(?:(?:update\s+and\s+)?(?:shut\s*down|restart|power\s+off)|sign\s*out|lock\s+screen"  # en
+    r"|(?:aktualisieren\s+und\s+)?(?:ausschalten|herunterfahren|neustart(?:en)?|neu\s+starten)|bildschirm\s+sperren"  # de
+    r"|(?:güncelle(?:ştir)?\s+ve\s+)?yeniden\s+başlat|çıkış(?:\s+yap)?|ekranı\s+kilitle"  # tr ("kapat" is above)
+    r"|(?:actualizar\s+y\s+)?(?:apagar(?:\s+(?:el\s+)?equipo)?|reiniciar)|bloquear\s+(?:la\s+)?pantalla"  # es
+    r"|(?:mettre\s+à\s+jour\s+et\s+)?(?:éteindre|arrêter|redémarrer)|se\s+déconnecter|verrouiller\s+l['’]écran"  # fr
+    r"|(?:aggiorna\s+e\s+)?(?:spegni|riavvia|arresta)(?:\s+il\s+sistema)?|disconnetti|termina\s+sessione"
+    r"|blocca\s+(?:lo\s+)?schermo"  # it
+    r")[\s.]*$",
+    re.IGNORECASE,
+)
 # "Exit Full Screen" and "Vollbildmodus beenden" leave full screen: nothing closes.
 FULL_SCREEN = re.compile(
     r"full\s*screen|vollbild|tam\s+ekran|pantalla\s+completa|plein\s+écran|schermo\s+intero", re.IGNORECASE
@@ -940,8 +957,9 @@ FULL_SCREEN = re.compile(
 
 
 def closes_element(el: object) -> bool:
-    """A window's close button, or a menu item that quits an app or closes a
-    window or tab (CLOSE_MENU_NAME): pressing it asks like cmd+q and cmd+w."""
+    """A window's close button, or a menu item that quits an app, closes a
+    window or tab (CLOSE_MENU_NAME) or ends the session (SYSTEM_MENU_NAME):
+    pressing it asks like cmd+q and cmd+w."""
     if not isinstance(el, dict):
         return False
     if str(el.get("subrole") or "") in CLOSE_SUBROLES:
@@ -949,7 +967,45 @@ def closes_element(el: object) -> bool:
     if str(el.get("role") or "") not in MENU_ITEM_ROLES:
         return False
     names = [unicodedata.normalize("NFKC", n) for n in element_names(el)]
-    return any(CLOSE_MENU_NAME.search(n) and not FULL_SCREEN.search(n) for n in names)
+    return any(SYSTEM_MENU_NAME.search(n) or (CLOSE_MENU_NAME.search(n) and not FULL_SCREEN.search(n)) for n in names)
+
+
+# A button or menu item that throws unsaved work away: the save dialog's
+# "Don't Save", "Discard Changes", "Close without Saving". The names the gate
+# reads as backing out of a dialog hold "Don't ...", and the dialog's own text
+# names no risk, so nothing else asks here.
+DISCARD_REASON = "discards unsaved changes"
+DISCARD_ROLES = MENU_ITEM_ROLES | {"AXButton", "button"}
+DISCARD_NAME = re.compile(
+    r"^(?:don['’]?t\s+save|do\s+not\s+save|discard)\b|\bwithout\s+saving\b"  # en
+    r"|^nicht\s+(?:sichern|speichern)\b|\bverwerfen\b|\bohne\s+(?:zu\s+)?(?:sichern|speichern)\b"  # de
+    r"|^kaydetme\b|\bkaydetmeden\b|^değişiklikleri\s+(?:at|yoksay|iptal\s+et)\b"  # tr
+    r"|^no\s+guardar\b|^descartar\b|\bsin\s+guardar\b"  # es
+    r"|^ne\s+pas\s+(?:enregistrer|sauvegarder)\b|^(?:ignorer|abandonner)\s+les\s+modifications\b"
+    r"|\bsans\s+(?:enregistrer|sauvegarder)\b"  # fr
+    r"|^non\s+(?:salvare|registrare)\b|^ignora\s+(?:le\s+)?modifiche\b|^scarta\b|\bsenza\s+salvare\b",  # it
+    re.IGNORECASE,
+)
+
+
+def discards_changes(el: object) -> bool:
+    """A button or menu item that drops unsaved changes (DISCARD_NAME)."""
+    if not isinstance(el, dict) or str(el.get("role") or "") not in DISCARD_ROLES:
+        return False
+    return any(DISCARD_NAME.search(unicodedata.normalize("NFKC", n)) for n in element_names(el))
+
+
+# What can lose unsaved work asks at any score and with confirmations off.
+LOSES_WORK = (f"{CLOSE_REASON}: ", f"{DISCARD_REASON}: ")
+
+
+def loses_work(el: object) -> str:
+    """Why pressing the element asks like cmd+q, or ""."""
+    if closes_element(el):
+        return f"{CLOSE_REASON}: {element_describe(el)}"
+    if discards_changes(el):
+        return f"{DISCARD_REASON}: {element_describe(el)}"
+    return ""
 
 
 # $'...' as bash reads it (ANSI-C quoting). One linear scan per string, no
@@ -2123,8 +2179,8 @@ class SafetyGate:
         return None
 
     def rule_check(self, cmd: Command, held: Iterable[str] = ()) -> Verdict | None:
-        if cmd.verb == "el_press" and closes_element(el := command_element(cmd)):
-            return Verdict("confirm", f"{CLOSE_REASON}: {element_describe(el)}")
+        if cmd.verb == "el_press" and (loses := loses_work(command_element(cmd))):
+            return Verdict("confirm", loses)
         if cmd.verb in TEXT_VERBS:
             text = cmd.args["text"]
             v = self.text_rules(text)
@@ -2195,8 +2251,8 @@ class SafetyGate:
         if under and risky(under):
             return f"target is {under}"
         for el in SafetyGate._elements(cmd, targets):
-            if closes_element(el):
-                return f"{CLOSE_REASON}: {element_describe(el)}"
+            if loses := loses_work(el):
+                return loses
             names = element_names(el)
             if any(risky(n) for n in names):
                 return f"target is {element_describe(el)}"
@@ -2347,7 +2403,7 @@ class SafetyGate:
                 # Tab moves focus mid-text; the space or line break after it
                 # presses whatever took focus.
                 floor = "the focused element is unknown"
-            if floor.startswith(f"{CLOSE_REASON}: "):
+            if floor.startswith(LOSES_WORK):
                 # Named as a close, so it still asks with confirmations off.
                 v = Verdict("confirm", floor, score, ms, backend)
             elif score is None:
@@ -2376,7 +2432,8 @@ class SafetyGate:
         # held now, so `hold cmd` then `press delete` asks like `press
         # cmd+delete` even when both were assessed at once (public #332).
         # Holding a key does not ask by itself. With confirmations off,
-        # only quit and close shortcuts ask; deny rules still hold.
+        # only what quits, closes or drops unsaved work asks; deny rules
+        # still hold.
         if v.action == "allow":
             again = self.rule_check(cmd)
             if again is not None and again.action != "allow":
@@ -2392,7 +2449,7 @@ class SafetyGate:
                 "confirm", "a key or mouse button is held (fast path withdrawn)", None, v.decision_ms, v.backend
             )
         if v.action == "confirm" and not self.confirmations:
-            closes = self.closes(cmd) or (v.reason if v.reason.startswith(f"{CLOSE_REASON}: ") else None)
+            closes = self.closes(cmd) or (v.reason if v.reason.startswith(LOSES_WORK) else None)
             if closes:
                 # Quit and close shortcuts ask even with confirmations off.
                 return Verdict("confirm", closes, v.risk, v.decision_ms, v.backend)
@@ -2436,11 +2493,12 @@ class SafetyGate:
 
     def closes(self, cmd: Command) -> str | None:
         """The close reason when the line, with the keys held now, quits an
-        app or closes a window or tab, else None. Checked on its own, not
-        through rule_check: an earlier rule (a delete combo, multiline text)
-        names the line first, and cmd+delete+q still quits."""
-        if cmd.verb == "el_press" and closes_element(el := command_element(cmd)):
-            return f"{CLOSE_REASON}: {element_describe(el)}"
+        app, closes a window or tab or drops unsaved changes, else None.
+        Checked on its own, not through rule_check: an earlier rule (a delete
+        combo, multiline text) names the line first, and cmd+delete+q still
+        quits."""
+        if cmd.verb == "el_press" and (loses := loses_work(command_element(cmd))):
+            return loses
         keys = self.keys_down(cmd)
         if keys and (cmd.verb == "press" or not cmd.args.get("modifier") or keys - MODIFIER_KEYS):
             if any(c <= keys for c in self.close_combos):

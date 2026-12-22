@@ -253,8 +253,10 @@ DIALOG = "Delete “Report 12”? This cannot be undone."
 @pytest.mark.parametrize(
     "name",
     [
-        "Don’t Save",
-        "Don't Save",
+        # Not "Don't Save": it drops unsaved work, so it asks in every dialog
+        # (tests/test_gate_close_elements.py).
+        "Don’t Allow",
+        "Don't Continue",
         "Fermer",
         "Schließen",
         "Cerrar",
