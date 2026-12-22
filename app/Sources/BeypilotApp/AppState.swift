@@ -777,6 +777,11 @@ final class AppState: ObservableObject {
             case .alreadyRunning:
                 self.brainNote = nil
                 self.openSession(at: url)
+            case .stopped:
+                // Stopped on purpose while it started (a new model, sign-in or
+                // key): the connect() after that takes over.
+                self.brainNote = nil
+                self.status = .off
             case .failed(let why):
                 self.brainNote = why
                 self.status = .unreachable(why)

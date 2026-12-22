@@ -103,6 +103,47 @@ import Testing
         #expect(!b.running)
     }
 
+    /// A stand-in for a brain: a shell script run as `<script> -m beypilot serve ...`.
+    func scriptBrain(_ name: String, _ body: String) throws -> BrainProcess {
+        let script = FileManager.default.temporaryDirectory.appendingPathComponent("beypilot-test-\(name)-\(UUID().uuidString).sh")
+        try "#!/bin/sh\n\(body)\n".write(to: script, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+        let b = BrainProcess()
+        b.install = BrainLaunch.Install(python: script.path)
+        b.bundlePath = "/nonexistent/app/build/Beypilot.app"
+        b.logURL = scratchLog(name)
+        return b
+    }
+
+    /// Quit (on the main thread) while the brain is still starting used to
+    /// wait for the whole start, up to 25 s.
+    @Test func stopDoesNotWaitForABrainThatIsStillStarting() throws {
+        let b = try scriptBrain("slow", "exec /bin/sleep 30")
+        b.startTimeout = 20
+        let lock = NSLock()
+        var outcomes: [BrainProcess.Outcome] = []
+        let url = "ws://127.0.0.1:\(freePort())/v1/session"
+        b.ensure(brainURL: url, providerSpec: "fake:demo", keys: { [:] }) { o in lock.withLock { outcomes.append(o) } }
+        let up = Date().addingTimeInterval(10)
+        while !b.running, Date() < up { Thread.sleep(forTimeInterval: 0.02) }
+        let child = try #require(b.process)
+        let t = Date()
+        b.stop()
+        #expect(Date().timeIntervalSince(t) < 5)
+        #expect(!child.isRunning && !b.running && b.process == nil)  // no orphan either
+        // A start asked for after the stop runs: this stand-in then just exits.
+        b.install = BrainLaunch.Install(python: "/usr/bin/false")
+        guard case .failed = ensure(b, url: url, spec: "fake:demo", keys: { [:] }) else {
+            Issue.record("the next start must run")
+            return
+        }
+        let told = Date().addingTimeInterval(5)
+        while lock.withLock({ outcomes.isEmpty }), Date() < told {
+            if Thread.isMainThread { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) } else { Thread.sleep(forTimeInterval: 0.02) }
+        }
+        #expect(lock.withLock { outcomes } == [.stopped])  // not a failed start (that counts towards a rollback)
+    }
+
     /// ws://[::1]:PORT: the brain listens on IPv6 loopback only, and was
     /// looked for on 127.0.0.1, so it never counted as started.
     @Test func ipv6LoopbackIsCheckedOnIPv6() throws {

@@ -14,6 +14,7 @@ public final class BrainProcess {
     public enum Outcome: Equatable {
         case alreadyRunning  // someone else's brain answered; we use it as is
         case started
+        case stopped  // stop() came before the brain answered: not a failure
         case failed(String)  // plain words for the UI
     }
 
@@ -31,6 +32,11 @@ public final class BrainProcess {
     /// `port`: where the brain listens. `requested`: the port of the brain
     /// URL; they differ when another program held it (public #1048).
     private var owner: (token: String, host: String, port: Int, requested: Int)?
+    /// stop() calls that still wait for `queue` (behind `tokenLock`): a
+    /// start() that waits there for its brain gives up when it sees one,
+    /// instead of holding a quit up for `startTimeout`.
+    private var stopsWaiting = 0
+    private var stopRequested: Bool { tokenLock.withLock { stopsWaiting > 0 } }
     /// Is the program on host:port a Beypilot brain? Replaced in tests.
     public var isBeypilotBrain: (String, Int) -> Bool = { BrainProcess.probe(host: $0, port: $1) }
     /// How many ports after the brain URL's port are tried when another
@@ -238,6 +244,7 @@ public final class BrainProcess {
 
     func start(host: String, port: Int, requested: Int? = nil, providerSpec: String, arguments: [String] = [],
                keys: [String: String]) -> Outcome {
+        if stopRequested { return .stopped }
         let cmd: BrainLaunch.Command
         do {
             cmd = try BrainLaunch.command(
@@ -277,6 +284,10 @@ public final class BrainProcess {
         stdinPipe = pipe
         let deadline = Date().addingTimeInterval(startTimeout)
         while Date() < deadline {
+            if stopRequested {
+                stopNow()
+                return .stopped
+            }
             if Self.listening(host: host, port: port) { return .started }
             if !p.isRunning { break }
             Thread.sleep(forTimeInterval: 0.2)
@@ -315,6 +326,14 @@ public final class BrainProcess {
         keysPrint = nil
     }
 
-    /// Stop the brain we started (no-op for a brain someone else runs).
-    public func stop() { queue.sync { stopNow() } }
+    /// Stop the brain we started (no-op for a brain someone else runs), also
+    /// one that is still starting. Called on the main thread when the app quits.
+    public func stop() {
+        tokenLock.withLock { stopsWaiting += 1 }
+        queue.sync {
+            stopNow()
+            // Here, not after the wait: a start asked for later must run.
+            tokenLock.withLock { stopsWaiting -= 1 }
+        }
+    }
 }
