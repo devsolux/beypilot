@@ -24,5 +24,5 @@ Please report privately to the maintainers (open a private security advisory on 
 - Live can send a screenshot to a second model (the `grounder` setting, a Google model by default) to find a target it cannot find by name. A Google key alone does not turn this on: Google must already be your planner or Live provider, or you must set `grounder` yourself.
 - Push-to-talk audio goes to the speech-to-text service you use, with your spoken-language setting (German, `de`, by default); a speech model on this computer keeps the audio local.
 - `runs/*.jsonl` contains the prompts, typed text and model output. Keep it private.
-- Exclude apps from capture with `--exclude-app <bundle id>` (for example a password manager).
+- Exclude apps from capture with `--exclude-app <bundle id>` (for example a password manager). If Beypilot cannot hide the app, capture does not start.
 - Command line: grant Screen Recording, Accessibility and Input Monitoring only to the terminal you run it from. Mac app: grant Screen Recording, Accessibility and Microphone to Beypilot itself (Input Monitoring only if macOS asks), not to a terminal.

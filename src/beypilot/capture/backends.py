@@ -78,7 +78,10 @@ class SCKBackend:
         import ScreenCaptureKit as SCK
 
         now = time.monotonic()
-        if self._filter is not None and self._filter_display == display.display_id and now - self._filter_at < 5.0:
+        # The filter names the running apps it hides, so an excluded app opened
+        # later is not in it: with exclusions, every frame gets a fresh one.
+        keep_s = 0.0 if self.exclude else 5.0
+        if self._filter is not None and self._filter_display == display.display_id and now - self._filter_at < keep_s:
             return self._filter
         content = self._content()
         sc_display = next((d for d in content.displays() if int(d.displayID()) == display.display_id), None)
@@ -152,6 +155,13 @@ def make_backend(prefer: str = "auto", exclude_bundle_ids: list[str] | None = No
             return SCKBackend(exclude_bundle_ids)
         except Exception as exc:  # pyobjc missing or macOS < 14
             errors.append(f"sck: {exc}")
+    if exclude_bundle_ids and prefer in ("auto", "mss"):
+        # mss reads the whole display: it would send the app the user hid.
+        why = f" ({errors[0]})" if errors else ""
+        raise CaptureError(
+            "--exclude-app (exclude_bundle_ids) needs ScreenCaptureKit on macOS 14 or later" + why + ". "
+            "Use --capture-backend sck, or remove the exclusion to capture the whole display."
+        )
     if prefer in ("auto", "mss"):
         try:
             return MSSBackend()

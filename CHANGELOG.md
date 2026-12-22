@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The license lists an earlier MIT copyright notice that has to stay with the code. It was missing.
 - The Mac app and the Linux AppImage carry the full license text as a file of their own, as the Windows installer already did.
 - Privacy: Live no longer sends a screenshot to a Google model to find a target just because a Google key is set. Google must already be your planner or Live provider, or you must set `grounder`.
+- Privacy: `--exclude-app` no longer falls back to a capture that shows the excluded app, and an excluded app opened during a session is hidden from the next frame.
 - Privacy: OpenAI-style servers on this computer are always reached directly. A system proxy could receive the key and the screenshot.
 - `beypilot doctor --ping` could print an API key that ended in a line break. Spaces and line breaks around a key are now dropped.
 - Safety: a decision service that answers with nothing usable, such as a refusal, makes Beypilot ask you first.
