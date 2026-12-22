@@ -218,3 +218,18 @@ def test_a_job_key_written_plainly_still_needs_a_timeout(gate, tmp_path, key):
     text = GOOD.replace("  a:\n", key).replace("    timeout-minutes: 5\n", "")
     problems = problems_of(gate, tmp_path, text)
     assert any("job a has no timeout-minutes" in p for p in problems), problems
+
+
+def test_the_ignored_pillow_advisory_stays_out_of_reach():
+    """make audit ignores CVE-2026-137940 (PIL.ImageMath can crash the process;
+    no fixed Pillow yet) because nothing here uses ImageMath. Code that starts
+    to use it must not ship on that exception."""
+    if "CVE-2026-137940" not in (ROOT / "Makefile").read_text(encoding="utf-8"):
+        return
+    users = [
+        str(p.relative_to(ROOT))
+        for folder in ("src", "scripts", "app/scripts", "clients/scripts")
+        for p in sorted((ROOT / folder).rglob("*.py"))
+        if "ImageMath" in p.read_text(encoding="utf-8")
+    ]
+    assert users == []

@@ -28,7 +28,7 @@ mkdir -p "$BIN" "$CACHE"
 
 GITLEAKS_VERSION=8.30.1
 ACTIONLINT_VERSION=1.7.12
-CARGO_DENY_VERSION=0.22.1
+CARGO_DENY_VERSION=0.22.3
 
 case "$(uname -s)-$(uname -m)" in
   Darwin-arm64)
@@ -37,7 +37,7 @@ case "$(uname -s)-$(uname -m)" in
     ACTIONLINT_ASSET="actionlint_${ACTIONLINT_VERSION}_darwin_arm64.tar.gz"
     ACTIONLINT_SHA=aba9ced2dee8d27fecca3dc7feb1a7f9a52caefa1eb46f3271ea66b6e0e6953f
     DENY_TRIPLE=aarch64-apple-darwin
-    DENY_SHA=2afa2d672d2b2ee012835528d0c2acb73693ee973a8dc377db0e09d7d8dee9a2
+    DENY_SHA=be9bf38764d7b87998a27cd1897e507161bd6ac18fca12609cb292b6853ba4c9
     ;;
   Linux-x86_64)
     GITLEAKS_ASSET="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
@@ -45,7 +45,7 @@ case "$(uname -s)-$(uname -m)" in
     ACTIONLINT_ASSET="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
     ACTIONLINT_SHA=8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
     DENY_TRIPLE=x86_64-unknown-linux-musl
-    DENY_SHA=13f7e825e9cb811c2f8de63f29b0f45851dfb53004029f0f2501af524728364d
+    DENY_SHA=f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c
     ;;
   *)
     echo "tools.sh: no pinned binaries for $(uname -s) $(uname -m) (macOS arm64 and Linux x86_64 only)" >&2

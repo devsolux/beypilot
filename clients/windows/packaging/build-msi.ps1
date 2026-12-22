@@ -34,6 +34,10 @@ param(
   # A full Python of the same major.minor that runs pip (Release workflow: actions/setup-python).
   [string] $HostPython = "python",
   [string] $Version = "1.0.0",
+  # The last WiX 5. Held on purpose: the WiX 6 and 7 binaries need the Open
+  # Source Maintenance Fee EULA, which the maintainer has to accept (and pay
+  # when the project earns money). Moving also needs a new UI extension check
+  # in tests/test_windows_msi_installer.py and an MSI build on Windows.
   [string] $WixVersion = "5.0.2"
 )
 

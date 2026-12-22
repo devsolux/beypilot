@@ -47,9 +47,9 @@ ROOT = Path(__file__).resolve().parent.parent
 # clients/linux/packaging/build-appimage.sh); move it in the same change.
 RUNTIME = {
     "python": "3.13.18",
-    "release": "20261124",
-    "asset": "cpython-3.13.18+20261124-aarch64-apple-darwin-install_only_stripped.tar.gz",
-    "sha256": "296f0903cccda15a5c9d3d8393cd2204718aeffd9b095a00f812d75c7b1c0967",
+    "release": "20261215",
+    "asset": "cpython-3.13.18+20261215-aarch64-apple-darwin-install_only_stripped.tar.gz",
+    "sha256": "d48c41b0e03bb060c3a87e18b00e4b1947671fb0286fa6c9066e1637f40c82c8",
 }
 RUNTIME_URL = (
     "https://github.com/astral-sh/python-build-standalone/releases/download/"

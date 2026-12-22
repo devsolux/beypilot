@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Background mode: after opening an app, the model is told to type or press keys for it straight away, without clicking first. A click in the window in front would send the keys to that app instead.
 - The copyright notice is now `Copyright (c) DevSolux (www.devsolux.com)`, in the license, the Mac app's About page, the README and the website. The license is still MIT.
+- Dependencies are up to date: MCP SDK 2.4.0, Starlette 1.11.2, python-multipart 0.0.37, protobuf 7.37.1, Pygments 2.21.1 and fancy-regex 0.22.0. The Mac app and the Linux AppImage carry a newer build of Python 3.13.18.
 
 ### Fixed
 
