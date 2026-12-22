@@ -168,6 +168,28 @@ import Testing
         #expect(seen == [5])
     }
 
+    /// Under load the helper's whole answer could get lost between two
+    /// readers, and the update check reported a failure.
+    @Test func runnerNeverLosesTheAnswerUnderLoad() {
+        let answer = String(repeating: "x", count: 3000)
+        let lost = NSLock()
+        var bad = 0
+        DispatchQueue.concurrentPerform(iterations: 200) { _ in
+            let r = UpdateCheck.Runner(executable: "/bin/sh", prefix: ["-c", #"printf %s "$1""#, "sh"], environment: [:])
+            if r.run([answer], timeout: 60) != Data(answer.utf8) { lost.withLock { bad += 1 } }
+        }
+        #expect(bad == 0)
+    }
+
+    /// A process the helper left running keeps its pipes open: the answer
+    /// still comes back, without waiting for that process.
+    @Test func runnerDoesNotWaitForAProcessTheHelperLeftBehind() {
+        let r = UpdateCheck.Runner(executable: "/bin/sh", prefix: ["-c", "/bin/sleep 30 & printf done"], environment: [:])
+        let t = Date()
+        #expect(r.run([], timeout: 20) == Data("done".utf8))
+        #expect(Date().timeIntervalSince(t) < 15)
+    }
+
     @Test func runnerTimesOut() {
         let r = UpdateCheck.Runner(executable: "/bin/sleep", prefix: [], environment: [:])
         #expect(r.run(["5"], timeout: 0.3) == nil)

@@ -230,10 +230,25 @@ public enum UpdateCheck {
             p.standardInput = FileHandle.nullDevice
             var collected = Data()
             let lock = NSLock()
-            out.fileHandleForReading.readabilityHandler = { h in
-                let d = h.availableData
-                lock.lock(); collected.append(d); lock.unlock()
+            // Both pipes were read to their end. Only the handlers read them:
+            // taking the rest here instead could overtake a handler that has
+            // read the answer and not stored it yet, and lose it.
+            let ends = DispatchGroup()
+            defer {
+                out.fileHandleForReading.readabilityHandler = nil
+                err.fileHandleForReading.readabilityHandler = nil
             }
+            func read(_ pipe: Pipe, _ take: @escaping (Data) -> Void) {
+                ends.enter()
+                pipe.fileHandleForReading.readabilityHandler = { h in
+                    let d = h.availableData
+                    if !d.isEmpty { return take(d) }
+                    guard h.readabilityHandler != nil else { return }
+                    h.readabilityHandler = nil
+                    ends.leave()
+                }
+            }
+            read(out) { d in lock.lock(); collected.append(d); lock.unlock() }
             var pending = ""
             func lines(_ d: Data, flush: Bool) {
                 lock.lock()
@@ -248,18 +263,17 @@ public enum UpdateCheck {
                 lock.unlock()
                 for (d, t) in found { progress(d, t) }
             }
-            err.fileHandleForReading.readabilityHandler = { h in lines(h.availableData, flush: false) }
+            read(err) { lines($0, flush: false) }
             do { try p.run() } catch { return nil }
             let deadline = Date().addingTimeInterval(timeout)
             while p.isRunning && Date() < deadline { Thread.sleep(forTimeInterval: 0.05) }
             if p.isRunning { p.terminate(); p.waitUntilExit(); return nil }
             p.waitUntilExit()
-            out.fileHandleForReading.readabilityHandler = nil
-            err.fileHandleForReading.readabilityHandler = nil
-            let rest = out.fileHandleForReading.readDataToEndOfFile()
-            lines(err.fileHandleForReading.readDataToEndOfFile(), flush: true)
+            // Limited: a process the helper left behind can hold a pipe open.
+            _ = ends.wait(timeout: .now() + 5)
+            lines(Data(), flush: true)
             lock.lock(); defer { lock.unlock() }
-            return collected + rest
+            return collected
         }
 
         public func check(current: String, timeout: TimeInterval = 60) -> Outcome {
