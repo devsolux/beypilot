@@ -52,9 +52,12 @@ echo "1/6 client (release$( [ -n "$FEATURES" ] && echo ', pipewire'))"
 # No build machine paths in the binary (panic locations, debug strings):
 # the repo, the cargo home and the home directory are remapped. Whichever
 # mapping wins for a path under both, neither real prefix stays.
+# Encoded, with 0x1F between the flags: Cargo splits RUSTFLAGS at every space,
+# so a folder with a space in its name stopped the build.
 CARGO_HOME_DIR=${CARGO_HOME:-$HOME/.cargo}
-export RUSTFLAGS="--remap-path-prefix=$HOME=/build-home --remap-path-prefix=$CARGO_HOME_DIR=/cargo --remap-path-prefix=$ROOT=/beypilot"
-# Its own target dir: other RUSTFLAGS would rebuild the normal one.
+SEP=$'\x1f'
+export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$HOME=/build-home${SEP}--remap-path-prefix=$CARGO_HOME_DIR=/cargo${SEP}--remap-path-prefix=$ROOT=/beypilot"
+# Its own target dir: other flags would rebuild the normal one.
 export CARGO_TARGET_DIR="$OUT/target"
 # shellcheck disable=SC2086
 cargo build --locked --release --manifest-path "$ROOT/clients/Cargo.toml" -p beypilot-linux $FEATURES

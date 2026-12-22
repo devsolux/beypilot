@@ -60,12 +60,19 @@ Write-Host "1/4 client (release)"
 # machines have it installed, so only the import check below catches that.
 $CargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $HOME ".cargo" }
 $PreviousRustFlags = $env:RUSTFLAGS
+$PreviousEncodedFlags = $env:CARGO_ENCODED_RUSTFLAGS
 try {
-  $env:RUSTFLAGS = "-C target-feature=+crt-static --remap-path-prefix=$Root=beypilot --remap-path-prefix=$CargoHome=cargo"
+  $env:RUSTFLAGS = "-C target-feature=+crt-static"
+  # Cargo splits RUSTFLAGS at every space, so a folder with a space in its name
+  # (a Windows account called "First Last") stopped the build. The encoded form,
+  # which Cargo uses instead of RUSTFLAGS, puts 0x1F between the flags.
+  $Flags = $env:RUSTFLAGS.Split(" ") + "--remap-path-prefix=$Root=beypilot" + "--remap-path-prefix=$CargoHome=cargo"
+  $env:CARGO_ENCODED_RUSTFLAGS = $Flags -join [string][char]0x1F
   cargo build --locked --release --manifest-path (Join-Path $Root "clients\Cargo.toml") -p beypilot-windows --bin beypilot-windows
   if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
 } finally {
   $env:RUSTFLAGS = $PreviousRustFlags
+  $env:CARGO_ENCODED_RUSTFLAGS = $PreviousEncodedFlags
 }
 Copy-Item -LiteralPath (Join-Path $Root "clients\target\release\beypilot-windows.exe") -Destination (Join-Path $Stage "bin")
 & $HostPython -I (Join-Path $Root "scripts\ci\check_msi.py") imports (Join-Path $Stage "bin\beypilot-windows.exe")
