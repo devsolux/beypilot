@@ -183,7 +183,7 @@ The Mac app names the services that receive your data before it shares your scre
 | Safety and progress checks | A separate decision service can receive the task, proposed action and screenshot. On Mac, a saved OpenAI key can enable these checks even with a local planner. |
 | Push to talk | The speech service receives your audio and language setting. Local speech recognition keeps the audio on your computer. The transcript still goes to the planner when needed. |
 | Spoken replies | The Mac system voice runs locally. If you choose the OpenAI voice, OpenAI receives the reply text. |
-| Live mode | The Live provider receives a continuous microphone stream and screen images while Live is on. |
+| Live mode | The Live provider receives a continuous microphone stream and screen images while Live is on. To find a target it cannot find by name, Live can also send a screenshot to a second model (`grounder`, a Google model by default). The default is used only when Google is already your planner or Live provider; any other choice needs you to set `grounder`. |
 | Optional integrations | A [pointer server](#pointer-lane) receives the instruction and target app images. A connected [MCP client](#use-it-from-other-agents-mcp) can request screenshots and task details. |
 
 **To keep tasks on your computer**, use a model running on this device, local safety checks, and either typed requests or local speech recognition. Keep Live off, use the system voice and check the recipients before you begin. Choosing a local planner alone can leave other online services enabled.

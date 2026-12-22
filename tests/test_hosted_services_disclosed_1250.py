@@ -25,6 +25,7 @@ from beypilot import cli
 from beypilot import config as config_mod
 from beypilot import server as server_mod
 from beypilot.config import Config
+from beypilot.safety.egress import live_grounder
 from beypilot.server.dispatch import MissingKey
 
 HOSTED_DECIDER = Config().decider
@@ -175,3 +176,26 @@ def test_missing_key_points_the_apps_brain_at_settings(monkeypatch):
     from_app = str(MissingKey("anthropic", "ANTHROPIC_API_KEY"))
     assert from_app == "No key for Anthropic. Paste it in Settings > Models."
     assert "ANTHROPIC_API_KEY" not in from_app
+
+
+GOOGLE = Config().grounder
+
+
+@pytest.mark.parametrize(
+    ("provider", "live", "named", "used"),
+    [
+        (PLANNER, "openai-realtime:gpt-realtime-2.1", False, ""),  # Google was never chosen
+        (PLANNER, "gemini-live:gemini-live-1", False, GOOGLE),  # Google already gets the screen
+        ("gemini:gemini-3.1-flash-lite", "openai-realtime:gpt-realtime-2.1", False, GOOGLE),
+        (PLANNER, "openai-realtime:gpt-realtime-2.1", True, GOOGLE),  # the user named it
+    ],
+)
+def test_live_sends_the_screen_to_google_only_when_google_was_chosen(provider, live, named, used):
+    """A Google key in the shell was enough: Live on OpenAI with a planner from
+    Anthropic posted the screenshot to Google to find a target, and nothing in
+    the app said so."""
+    assert GOOGLE.startswith("gemini-")
+    cfg = Config(provider=provider)
+    if named:
+        cfg.named |= {"grounder"}
+    assert live_grounder(cfg, live) == used

@@ -120,6 +120,23 @@ def keep_unnamed_local(cfg: Config, why: str, voice_hint: str = "--stt parakeet:
     return notes
 
 
+def live_grounder(cfg: Config, live_spec: str) -> str:
+    """The model Live may send a screenshot to when it cannot find a target by
+    name, or "" (search by name only).
+
+    The default one is a Google model. A Google key in the environment alone
+    never sends the screen there: it is used when the user named it, or when
+    its company already gets the screen as the planner or the Live provider.
+    """
+    from ..cli import _key_vendor
+
+    if not cfg.grounder or "grounder" in cfg.named or is_local("provider", cfg.grounder, cfg):
+        return cfg.grounder
+    company = _key_vendor(cfg.grounder)
+    known = company is not None and company in {_key_vendor(live_spec), _key_vendor(cfg.provider)}
+    return cfg.grounder if known else ""
+
+
 def _same(spec: str, allowed: str) -> bool:
     if allowed.strip() == "*":
         return True

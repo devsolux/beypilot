@@ -1492,9 +1492,9 @@ class Session:
             try:
                 backend = make_backend(candidate, cfg, silence_ms=cfg.live_silence_ms)
                 grounder = None
-                if cfg.grounder:
+                if grounder_spec := egress.live_grounder(cfg, candidate):
                     try:
-                        grounder = ProviderGrounder(cfg.grounder, cfg)
+                        grounder = ProviderGrounder(grounder_spec, cfg)
                     except Exception:
                         grounder = None
                 ax = self.ax_query if "ax.query" in self.capabilities else None

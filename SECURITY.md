@@ -21,6 +21,7 @@ Please report privately to the maintainers (open a private security advisory on 
 ## What you should know
 
 - Screenshots of your screen are sent to the model provider you choose, and to the decision provider for risk and verification checks. Use a local server (`ollama:`, `lmstudio:`) if that is not acceptable.
+- Live can send a screenshot to a second model (the `grounder` setting, a Google model by default) to find a target it cannot find by name. A Google key alone does not turn this on: Google must already be your planner or Live provider, or you must set `grounder` yourself.
 - Push-to-talk audio goes to the speech-to-text service you use, with your spoken-language setting (German, `de`, by default); a speech model on this computer keeps the audio local.
 - `runs/*.jsonl` contains the prompts, typed text and model output. Keep it private.
 - Exclude apps from capture with `--exclude-app <bundle id>` (for example a password manager).
