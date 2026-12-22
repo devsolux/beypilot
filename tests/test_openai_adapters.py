@@ -242,6 +242,18 @@ class AdapterTests(IsolatedAsyncioTestCase):
             with mock_http(lambda _, answer=answer: answer), self.assertRaises(ProviderError):
                 [s async for s in OpenAIResponses(api_key="test").stream([Message("user", "Hi")])]
 
+    async def test_a_server_on_this_computer_is_reached_without_the_proxy(self):
+        """A system proxy would get the key and the screenshot in clear text."""
+        done = 'data: {"type":"response.completed","response":{}}\n\n'
+        for url, direct in (("http://127.0.0.1:9/v1", True), ("https://api.example.com/v1", False)):
+            with mock_http(lambda _: httpx.Response(200, text=done)):
+                provider = OpenAIResponses(api_key="test", base_url=url)
+                try:
+                    [s async for s in provider.stream([Message("user", "Hi")])]
+                except ProviderError:
+                    pass  # an empty reply is fine here
+                self.assertIs(httpx.AsyncClient.call_args.kwargs["trust_env"], not direct)
+
     async def test_realtime(self):
         async def audio():
             yield b"abcd"
