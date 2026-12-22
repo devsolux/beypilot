@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `beypilot mcp` finds the Mac app when port 8765 is taken, and its stop says so when there was nothing to stop. It also accepts long text in scripts such as Japanese.
 - Private mode: Insert checks that the shared app is in front even when the Mac reports no front app.
 - Safety: "Don't Save" and "Discard Changes", and the Shut Down, Restart, Log Out and Lock Screen menu items, now ask first in German, Turkish, English, Spanish, French and Italian. They ask with confirmations off too, like Quit.
+- Safety: Control+M and Control+J ask like Return when a typed line is waiting.
 - Safety: more spellings of commands that wipe files or disks are refused: `rm -r -f`, `rm --recursive --force`, `dd` in any order, more of `diskutil`, and on Windows commands after `if` and `else`, `cipher /w:folder`, `kill -Name`, `$x = Remove-Item` and a download piped into `cmd`. Both the Python gate and the Rust gate do this, and the Rust gate now also asks before typing a `javascript:` address.
 - `open "photos.zip"` opens the file, not a website. The same goes for `.mov` and `.py`.
 - Safety: a decision service that answers with nothing usable, such as a refusal, makes Beypilot ask you first.

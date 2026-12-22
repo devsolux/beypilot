@@ -1815,6 +1815,7 @@ TYPED_LINE_NOTE = " (the whole typed line)"
 # Control+M is a carriage return and Control+J a line feed in a terminal: both
 # run the line like Return.
 RETURN_CHORDS = [{"control", "m"}, {"control", "j"}]
+RETURN_CHORD_REASON = "Control+M and Control+J press Return, which may run or send the typed line"
 
 
 @dataclass
@@ -2459,6 +2460,8 @@ class SafetyGate:
     def line_check(self, cmd: Command) -> Verdict | None:
         """On a Return, the deny and agent rules on the whole line typed since
         the last one (with this line's own text, if it types the Return).
+        Control+M and Control+J ask when a line is waiting, as Return does in
+        a field that may send: `assess` sees them as shortcuts, not as Return.
         Reads `typed_line` only, so calling it twice is the same."""
         if not self.enters_line(cmd) or not (self.typed_line or self.typed_overflow):
             return None
@@ -2469,6 +2472,8 @@ class SafetyGate:
             return Verdict(v.action, v.reason + TYPED_LINE_NOTE)
         if self.typed_overflow:
             return Verdict("confirm", f"the typed line is over {TYPED_LINE_CAP} characters, too long to check")
+        if not presses_return(cmd) and (cmd.verb not in TEXT_VERBS or self.chords()):
+            return Verdict("confirm", RETURN_CHORD_REASON)
         return None
 
     def track_line(self, cmd: Command) -> None:

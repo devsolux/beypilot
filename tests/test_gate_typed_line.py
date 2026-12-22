@@ -159,6 +159,44 @@ def test_control_m_and_j_run_the_line(monkeypatch, lines):
     assert out[-1][0] == "deny" and out[-1][1].endswith(TYPED_LINE_NOTE), out
 
 
+CHORDS = [
+    ["press ctrl+m"],
+    ["press ctrl+j"],
+    ["hold ctrl", "press m"],
+    ["hold ctrl", 'type "j"'],
+    ["hold ctrl", "hold m"],
+]
+
+
+def _live_line(monkeypatch, lines, **kw):
+    """Low risk scores and, as the brain sends them, no target for a chord."""
+    from beypilot.decide.fake import FakeDecider
+
+    as_brain_host(monkeypatch, "macos")
+    g = SafetyGate(FakeDecider({"risk": 0}), platform="macos", **kw)
+
+    async def go():
+        for raw in lines:
+            cmd = parse_line(raw)
+            v = await g.finalize(cmd, await g.assess(cmd))
+        return v
+
+    return asyncio.run(go())
+
+
+@pytest.mark.parametrize("chord", CHORDS)
+def test_control_m_and_j_ask_when_a_line_is_waiting(monkeypatch, chord):
+    # Return asks here (the focus is unknown); these two press it and ran.
+    v = _live_line(monkeypatch, ['type "git push --force origin main"', *chord])
+    assert v.action == "confirm" and "Control+M" in v.reason, v
+
+
+@pytest.mark.parametrize("chord", CHORDS)
+def test_control_m_and_j_with_nothing_typed_are_left_to_the_score(monkeypatch, chord):
+    assert _live_line(monkeypatch, chord).action == "allow"
+    assert _live_line(monkeypatch, ['type "x"', *chord], confirmations=False).action == "allow"
+
+
 def test_typing_under_a_held_control_adds_no_text(monkeypatch):
     # Each character is a chord, not text: `hold ctrl`, `type "a"` is
     # Control+A (start of line), and Control+M ends the line.
