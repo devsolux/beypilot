@@ -41,7 +41,7 @@ help:
 	@echo "make release-tag tag the clean tree as v<version> (then: git push origin v<version>);"
 	@echo "                 CHANGELOG.md needs a ## [<version>] section first (Keep a Changelog)"
 	@echo ""
-	@echo "make clean       remove .venv and build output"
+	@echo "make clean       remove .venv, build output, caches, .tools and .scratch (keeps runs/ and .env)"
 
 app:
 	BEYPILOT_SIGNING=stable scripts/install.sh
@@ -92,8 +92,18 @@ test-python: $(PY)
 test-swift:
 	app/scripts/test.sh
 
+# Everything a build, a test run or a tool leaves in this folder; the target
+# that needs it makes it again (.tools is downloaded again). Never add what
+# cannot be made again: runs/ (your session logs), .env files and personal
+# settings. That is why this is a list and not git clean -X.
+CLEAN_BUILD := .venv build dist app/build app/.build app/.swiftpm clients/target clients/windows/packaging/out
+CLEAN_WORK := .tools .scratch .coverage .coverage.* htmlcov
+CLEAN_NAMES := -name __pycache__ -o -name '*.pyc' -o -name '*.egg-info' -o -name .pytest_cache \
+	-o -name .mypy_cache -o -name .ruff_cache -o -name .DS_Store
+
 clean:
-	rm -rf .venv app/build app/.build build/dmg dist
+	rm -rf $(CLEAN_BUILD) $(CLEAN_WORK)
+	find . \( -path ./.git -o -path ./runs \) -prune -o \( $(CLEAN_NAMES) \) -prune -exec rm -rf {} +
 
 # ---------------------------------------------------------------- monorepo parts (clients/MONOREPO.md)
 # These targets never write the installed app's brain path: `make venv` builds
