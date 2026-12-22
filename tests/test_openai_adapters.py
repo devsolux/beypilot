@@ -5,7 +5,8 @@ from unittest.mock import AsyncMock, patch
 
 import httpx
 
-from beypilot.decide.base import Question
+from beypilot.commands import parse_line
+from beypilot.decide.base import MalformedDecision, Question
 from beypilot.decide.jev import JevDecider
 from beypilot.decide.nemotron import NemotronDecider
 from beypilot.decide.openai_decisions import OpenAIDecisions
@@ -13,6 +14,7 @@ from beypilot.decide.structured import StructuredDecider
 from beypilot.providers.base import Frame, Message, ProviderError, ToolSpec
 from beypilot.providers.openai_realtime import OpenAIRealtime
 from beypilot.providers.openai_responses import OpenAIResponses
+from beypilot.safety.gate import SafetyGate
 
 FRAME = Frame(b"abc", 2, 1, 0)
 QUESTIONS = [
@@ -253,6 +255,19 @@ class AdapterTests(IsolatedAsyncioTestCase):
                 except ProviderError:
                     pass  # an empty reply is fine here
                 self.assertIs(httpx.AsyncClient.call_args.kwargs["trust_env"], not direct)
+
+    async def test_a_reply_without_a_usable_answer_makes_the_gate_ask(self):
+        """The gate falls back to its word list when a service fails, and asks
+        when it answers with nothing usable: a refusal must not read as safe."""
+        risk = Question("risk", "score", "Risk?", levels=5)
+        for body in ({"answers": [{"name": "risk", "type": "refusal"}]}, {"answers": []}, {"error": "x"}, []):
+            for decider in (OpenAIDecisions(api_key="test"), JevDecider(api_key="test")):
+                with mock_http(lambda _, body=body: httpx.Response(200, json=body)):
+                    with self.assertRaises(MalformedDecision):
+                        await decider.decide([risk], text="test")
+                with mock_http(lambda _, body=body: httpx.Response(200, json=body)):
+                    verdict = await SafetyGate(decider).check(parse_line("click 500 300"), None, "open the weather")
+                    self.assertEqual(verdict.action, "confirm")
 
     async def test_realtime(self):
         async def audio():
