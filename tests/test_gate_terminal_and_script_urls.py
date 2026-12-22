@@ -35,6 +35,7 @@ def test_return_in_a_linux_terminal_asks(monkeypatch):
         "java\u200bscript:alert(1)",
         "ｊａｖａｓｃｒｉｐｔ:alert(1)",
         "vbscript:msgbox(1)",
+        "ja\u0301vascript:alert(1)",  # a combining accent is an invisible mark too
     ],
 )
 def test_typing_a_script_address_asks(monkeypatch, text):

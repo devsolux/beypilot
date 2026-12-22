@@ -177,6 +177,11 @@ fn marks_re() -> &'static Regex {
     RE.get_or_init(|| Regex::new(&format!("[{}]", pypatterns::INVISIBLE_MARKS)).expect("marks class compiles"))
 }
 
+/// Python `_MARKS.sub("", text)`: the text without invisible marks.
+pub(crate) fn drop_marks(text: &str) -> String {
+    marks_re().replace_all(text, "").into_owned()
+}
+
 /// Python `_windows_search`: `re` on the raw text and again without cmd.exe's
 /// `^` escapes; then the same without invisible marks, which can sit inside
 /// a word (`c\u{ad}all start diskpart`). An engine error is returned.

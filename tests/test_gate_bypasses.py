@@ -297,3 +297,63 @@ def test_cancel_alone_is_not_risky():
     t = parse_table(payload(el(12, "AXButton", "Cancel", 2, 2)))
     v = asyncio.run(SafetyGate(FakeDecider({"risk": 0}), platform="macos").check(parse_line("press #12", elements=t)))
     assert v.action == "allow"
+
+
+# --- the same dangerous command in its other everyday spellings ---------------
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # Only `rm -rf` in one word was refused.
+        "rm -r -f ~/x",
+        "rm -f -r ~/x",
+        "rm -R -f x",
+        "rm -v -rf x",
+        "rm -r -v -f x",
+        "rm --recursive --force x",
+        "rm -r --force x",
+        "rm --force -r x",
+        "cd x && rm -r -f y",
+        # Only `dd if=` with if= first was refused.
+        "dd of=/dev/disk2 if=/dev/zero",
+        "dd bs=1m if=/dev/zero of=/dev/disk2",
+        "dd bs=4M of=/dev/sda < x.iso",
+        "dd status=progress bs=1M if=x of=/dev/sda",
+        # Only `diskutil erase...` was refused.
+        "diskutil secureErase 0 disk2",
+        "diskutil quiet eraseDisk JHFS+ x disk2",
+        "diskutil zeroDisk disk2",
+        "diskutil partitionDisk disk2 1 GPT JHFS+ x 100%",
+        "diskutil apfs deleteContainer disk2",
+    ],
+)
+def test_every_spelling_of_a_disk_wiping_command_is_refused(text):
+    v = SafetyGate(platform="macos").text_rules(text)
+    assert v is not None and v.action == "deny", (text, v)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "rm -r build",
+        "rm -f build.log",
+        "rm --force x.log",
+        "rm -i -r x",
+        "rm -r my-files",
+        "rm -r x; ls -f y",
+        "rm -r x && tail -f log",
+        "rm -r removes a folder and -f forces it",
+        "git rm -r --cached dir",
+        "docker rm -v -f web",
+        "dd --help",
+        "the dd command copies blocks",
+        "dd of=file.img bs=1 count=0 seek=1G",
+        "diskutil list",
+        "diskutil info disk2",
+        "diskutil apfs list",
+        "diskutil mountDisk disk2",
+    ],
+)
+def test_ordinary_file_and_disk_commands_are_not_refused(text):
+    assert SafetyGate(platform="macos").text_rules(text) is None, text

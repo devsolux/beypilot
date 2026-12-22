@@ -16,6 +16,7 @@ use crate::deny::{
     DEFENDER_REASON, ESCAPED_REASON, ansi_c_spells_command, deny_text, normalize_for_deny, windows_asks,
     windows_deny_text,
 };
+use crate::script_url::{SCRIPT_URL_REASON, starts_script_url};
 
 /// The client's OS (session.create `platform`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -356,6 +357,7 @@ impl Rules {
         }
         match agent {
             Some(_) => Some(Verdict::new(Action::Confirm, "starts another Beypilot agent")),
+            None if starts_script_url(text) => Some(Verdict::new(Action::Confirm, SCRIPT_URL_REASON)),
             // A $'...' anywhere whose escape spells a letter or digit, as in
             // $'\x73'udo, asks, whatever the quoting around it.
             None if ansi_c_spells_command(text) => Some(Verdict::new(Action::Confirm, ESCAPED_REASON)),

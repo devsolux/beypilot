@@ -228,3 +228,40 @@ def test_probes_and_fuzz_get_the_same_verdicts():
         n = g.normalize_for_deny(text)
         got = int(bool(g.DENY_TEXT.search(n))) | int(g.windows_deny(text)) << 1 | int(g.windows_asks(text)) << 2
         assert (n, got) == (case[2] if len(case) > 2 else text, flags), text
+
+
+def test_the_rust_script_address_rule_folds_letters_as_python_does():
+    """clients/brain/gate/src/script_url.rs lists the characters that fold to
+    a letter of javascript or vbscript, a colon or whitespace; this compares
+    the list with NFKC here, for every code point."""
+    import unicodedata
+
+    src = (ROOT / "clients/brain/gate/src/script_url.rs").read_text(encoding="utf-8")
+    table = src[src.index("const FOLDS") : src.index("\n];")]
+    rust = {
+        int(cp, 16): to
+        for to, chars in re.findall(r"^    \('(.)', \"(.*)\"\),$", table, re.M)
+        for cp in re.findall(r"\\u\{([0-9a-f]+)\}", chars)
+    }
+    letters = sorted(set("javascriptvbscript"))
+    python = {}
+    for cp in range(0x80, 0x110000):
+        ch = chr(cp)
+        if 0xD800 <= cp < 0xE000 or g._MARKS.fullmatch(ch):
+            continue
+        folded = g._MARKS.sub("", unicodedata.normalize("NFKC", ch))
+        if folded.startswith(":"):
+            python[cp] = ":"
+        elif folded.isspace() and not ch.isspace():
+            python[cp] = " "
+        elif len(folded) == 1 and (to := next((x for x in letters if re.fullmatch(x, folded, re.I)), None)):
+            python[cp] = to
+    if unicodedata.unidata_version == fixture()["unidata"]:
+        assert rust == python
+    else:  # another Unicode version folds a few characters more or fewer
+        assert len(rust.items() & python.items()) > 0.95 * len(rust)
+
+
+def test_the_script_address_rule_is_in_the_fixture():
+    asks = [c for c in fixture()["cases"] if c["v"] == ["confirm", g.SCRIPT_URL_REASON]]
+    assert {c["p"] for c in asks} == {"macos", "windows", "linux"} and len(asks) >= 20

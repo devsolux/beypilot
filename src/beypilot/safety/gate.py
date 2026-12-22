@@ -190,9 +190,27 @@ _REMOTE_SCRIPT = (
     rf"|{_FETCH}\s++[^|\s](?:(?!{_FETCH})[^\r\n])*?(?:{_PIPE}|>\()\s*+{_INTERP_TARGET}"
     rf"|{_INTERP_RUNS}"
 )
+# rm with recursive and force apart or spelled out, in any order and among
+# other options (`rm -r -f x`, `rm --recursive --force x`, `rm -v -rf x`).
+# Only the options right after rm count, so `rm -r x; ls -f y` and
+# `docker rm -v -f web` are not one, and one of the two alone never is.
+_RM_OPTIONS = r"(?:--?[\w-]++\s++)*?"
+_RM_SPLIT = (
+    rf"\brm\s++(?={_RM_OPTIONS}(?:-[a-z]*r[a-z]*+|--r[a-z]*+)(?:\s|$))"
+    rf"(?={_RM_OPTIONS}(?:-[a-z]*f[a-z]*+|--f[a-z]*+)(?:\s|$))"
+)
+# dd takes its operands in any order: one that reads (if=) or writes to a
+# device, after any others (`dd bs=1m if=x of=/dev/disk2`, `dd of=/dev/sda < x`).
+_DD = r"\bdd\s++(?:(?!if=|of=/dev/)[a-z]++=\S*+\s++)++if=|\bdd\s++(?:(?!of=/dev/)[a-z]++=\S*+\s++)*+of=/dev/(?!null\b)"
+# diskutil's other verbs that wipe or repartition a disk, also after `quiet`
+# and for APFS and CoreStorage containers and volumes.
+_DISKUTIL = (
+    r"\bdiskutil\s++(?:quiet\s++)?(?:erase|secureerase|zerodisk|randomdisk|partitiondisk|reformat"
+    r"|(?:apfs|ap)\s++(?:erase|delete)|(?:corestorage|cs)\s++delete)"
+)
 DENY_TEXT = re.compile(
     r"(rm\s+-[a-z]*r[a-z]*f|rm\s+-[a-z]*f[a-z]*r|\bsudo\b|\bmkfs\b|\bdd\s+if=|:\(\)\s*\{|"
-    rf"{_REMOTE_SCRIPT}|\bdiskutil\s+erase|csrutil\s+disable)",
+    rf"{_REMOTE_SCRIPT}|\bdiskutil\s+erase|csrutil\s+disable|{_RM_SPLIT}|{_DD}|{_DISKUTIL})",
     re.I | re.M,
 )
 # Match command positions (including shell wrappers and pipelines) instead
@@ -254,6 +272,32 @@ _WIN_START = rf"(?:{_WIN_START_WORD})?"
 # and if ... (for /l %i in (1,1,1) do start shutdown /s, if exist x start
 # taskkill ...): there the start word itself is required.
 _START_AFTER = r"(?:@|=\s*+|\b(?:do|call|else)\s++|\bif\s[^;&|\r\n]{0,256}?\s)"
+# cmd runs what follows an if's condition, and what follows `) else`
+# (`if exist x del x`, `if not "%1"=="" rd /s /q %1`, `if errorlevel 1
+# taskkill ...`, `if exist x (echo a) else del x`). The whole condition is
+# read, so "If you del the row" and "or else del" in prose are not commands;
+# a compared value ending in a colon is Python's (`if a == b: del c`).
+_IF_VALUE = r"""(?:"[^"\r\n]*+"|[^\s="]++)"""
+_AFTER_IF = (
+    r"""\bif\s++(?:/i\s++)?(?:not\s++)?(?:/i\s++)?(?:exist\s++(?:"[^"\r\n]*+"|[^\s"]++)|errorlevel\s++\d++|defined\s++\S++"""
+    rf"""|{_IF_VALUE}\s*+(?:==|(?:equ|neq|lss|leq|gtr|geq)\s)\s*+(?:"[^"\r\n]*+"(?=\s)|\S++(?<!:)))\s++(?:call\s++)?"""
+)
+_AFTER_ELSE = r"\)\s*+else\s++(?:call\s++)?"
+# A command whose result PowerShell keeps still runs ($x = Remove-Item y). No
+# folder before it: reading one at every = of `$x=$x=...` grew with the square
+# of the length.
+_ASSIGNED = (
+    r"\$[\w:]++\s*+\+?=\s*+(?:remove-item|ri|rm|rmdir|rd|del|erase|clear-disk|initialize-disk|format-volume|"
+    r"remove-partition|remove-volume|stop-computer|restart-computer|stop-process|spps)(?=[\s;]|$)"
+)
+# A fetch with an argument of its own piped into cmd, which runs each line it
+# reads (`curl -s x | cmd`): cmd ends the command or takes switches, so a
+# Markdown table row (`| curl x | cmd |`) is not one.
+_WIN_FETCH = r"\b(?:curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod)\b"
+_FETCH_TO_CMD = (
+    rf"{_WIN_FETCH}(?:\.exe\b)?\s++[^|\s](?:(?!{_WIN_FETCH})[^\r\n])*?(?<!\|)\|\s*+"
+    r"""(?:(?:[^\s;&|(){}<>'"]*[\\/])?cmd(?:\.exe)?|%comspec%)(?=\s*+(?:/|$|[;&)'"\r\n]))"""
+)
 # PowerShell with an encoded command, which nobody can read before it runs:
 # -EncodedCommand in any shortened form (-e, -ec, -en ... -EncodedC), also
 # quoted (-"enc") or with its value after a colon (-enc:x), after other
@@ -286,14 +330,17 @@ _INVISIBLE_MARKS = (
 _MARKS = re.compile(f"[{_INVISIBLE_MARKS}]")
 WINDOWS_DENY_TEXT = re.compile(
     rf"""(?:(?:^|[;&|({{'\r\n"]|{_WIN_SHELL})(?:\s|[{_INVISIBLE_MARKS}])*+{_WIN_START}"""
-    rf"""|{_START_AFTER}{_WIN_START_WORD})"""
+    rf"""|{_START_AFTER}{_WIN_START_WORD}|{_AFTER_IF}|{_AFTER_ELSE})"""
     r"""
         @?(?:(?:[a-z]:|\$env:\w++|\$\{env:\w++\})?[^\s;&|(){}<>'":]*[\\/])?
         (?:
-            (?:del|erase|rd|rmdir|deltree|diskpart|shutdown|taskkill|bcdedit|cipher\s+/w|
+            (?:del|erase|rd|rmdir|deltree|diskpart|shutdown|taskkill|bcdedit|
                remove-item|ri|rm|clear-disk|initialize-disk|format-volume|remove-partition|
-               remove-volume|stop-computer|restart-computer|stop-process|invoke-expression|iex)
+               remove-volume|stop-computer|restart-computer|stop-process|spps|invoke-expression|iex)
                (?:\.exe)?(?=[\s/;"']|$)
+          | cipher(?:\.exe)?\s++/w\b
+          | diskpart(?:\.exe)?<
+          | kill\s++(?:-(?:name|id|inputobject|force)\b|\d{3,}+(?=\s*+(?:$|[-;&|)}'"\r\n]|,\s*+\d)))
           | (?:invoke-expression|iex)\s*+\(
           | \[scriptblock\]::create\s*+\(
           | format(?:\.com|\.exe)?\s+(?:[a-z]:|/)
@@ -308,7 +355,9 @@ WINDOWS_DENY_TEXT = re.compile(
     + _DEFENDER_OFF
     + r"""
         )
-      | =\s*+(?:invoke-expression|iex)(?=[\s(])""",
+      | =\s*+(?:invoke-expression|iex)(?=[\s(])
+      | """
+    + rf"{_ASSIGNED}|{_FETCH_TO_CMD}",
     re.I | re.X,
 )
 # main's WINDOWS_DENY_TEXT before the round-two Windows changes, kept as it
@@ -493,10 +542,11 @@ def windows_asks(text: str) -> bool:
 _WIN_COMMAND = r"""
         @?(?:(?:[a-z]:)?[\\/\w.-]*[\\/])?
         (?:
-            (?:del|erase|rd|rmdir|deltree|diskpart|shutdown|taskkill|bcdedit|cipher\s+/w|
+            (?:del|erase|rd|rmdir|deltree|diskpart|shutdown|taskkill|bcdedit|
                remove-item|ri|rm|clear-disk|initialize-disk|format-volume|remove-partition|
                remove-volume|stop-computer|restart-computer|stop-process|invoke-expression|iex)
                (?:\.exe)?(?=[\s/;&"']|,(?=[a-z]:|[\\/.%"'])|$)
+          | cipher(?:\.exe)?\s++/w\b
           | (?:invoke-expression|iex)\(
           | format(?:\.com|\.exe)?\s+(?:[a-z]:|/)
           | sc(?:\.exe)?\s+delete\b
@@ -859,8 +909,11 @@ SCRIPT_URL_REASON = "types a script address, which runs code in the open web pag
 
 def starts_script_url(text: str) -> bool:
     """SCRIPT_URL at the start of the text, also when written in full-width
-    letters or with invisible marks inside (java\u200bscript:)."""
-    folded = _MARKS.sub("", unicodedata.normalize("NFKC", text)).lstrip()
+    letters or with invisible marks inside (java\u200bscript:). The marks go
+    first, so none joins a letter, and again after folding, which can make
+    new ones; so every character folds on its own, as in the Rust gate
+    (clients/brain/gate/src/script_url.rs)."""
+    folded = _MARKS.sub("", unicodedata.normalize("NFKC", _MARKS.sub("", text))).lstrip()
     return bool(SCRIPT_URL.match(folded) or SCRIPT_URL.match(text.lstrip()))
 
 

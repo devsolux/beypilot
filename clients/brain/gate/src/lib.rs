@@ -15,6 +15,7 @@ pub mod keys;
 #[rustfmt::skip]
 pub mod pypatterns;
 pub mod rules;
+pub mod script_url;
 
 /// Python's character tables and the pattern translator (shared crate).
 pub use beypilot_pycompat::{pattern, pyclass};
