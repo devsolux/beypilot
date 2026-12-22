@@ -1,9 +1,10 @@
 .venv/
 __pycache__/
-*.pyc
+*.py[cod]
 .env
 .env.*
 !.env.example
+.envrc
 *.log
 runs/
 .scratch/
@@ -15,6 +16,14 @@ build/
 dist/
 .pytest_cache/
 *.sqlite
+*.sqlite-*
+
+# Swift and Rust build output, wherever a build is started from
+.build/
+.swiftpm/
+DerivedData/
+*.dSYM/
+target/
 
 # Tool caches and coverage (coverage data normally goes to .scratch/coverage)
 .mypy_cache/
@@ -30,9 +39,12 @@ htmlcov/
 
 # Signing material and keys (make app keeps its identity outside the repository)
 *.p12
+*.p8
 *.pem
 *.key
 *.keychain-db
+# act (make act-release) reads secrets from this file by default
+.secrets
 
 # Editors and other operating systems
 .idea/
