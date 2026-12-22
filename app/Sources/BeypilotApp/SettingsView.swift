@@ -557,6 +557,7 @@ struct SettingsView: View {
                     VStack(alignment: .leading) {
                         Text("Beypilot").font(T.title)
                         Text("Version \(Beypilot.version). Open source, model-agnostic.").font(T.callout).foregroundStyle(P.ink2)
+                        Text("Copyright (c) DevSolux (www.devsolux.com). MIT License.").font(T.caption).foregroundStyle(P.ink2)
                     }
                 }
             }

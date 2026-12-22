@@ -14,11 +14,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Background mode: after opening an app, the model is told to type or press keys for it straight away, without clicking first. A click in the window in front would send the keys to that app instead.
+- The copyright notice is now `Copyright (c) DevSolux (www.devsolux.com)`, in the license, the Mac app's About page, the README and the website. The license is still MIT.
 
 ### Fixed
 
 - Windows: the check that refuses dangerous commands now reads what cmd would run. It sees through `set` and `call`, delayed `!variables!`, `%VAR:~start,length%` and `%VAR:old=new%`, `%COMSPEC%` and other standard Windows variables, encoded PowerShell launches kept in variables, `for` loops, and a `/c` glued to the command (`cmd /cdel`). Both the Python gate and the Rust gate do this. Text that would grow too long to check is refused.
 - Mac: the app no longer stops responding for up to two seconds after a Background open of an app that is still starting. The state report waited for that app on the main thread.
+- The license lists an earlier MIT copyright notice that has to stay with the code. It was missing.
+- The Mac app and the Linux AppImage carry the full license text as a file of their own, as the Windows installer already did.
 
 ## [1.0.0] - 2026-12-18
 

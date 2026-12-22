@@ -43,6 +43,6 @@
 	<key>NSAccessibilityUsageDescription</key>
 	<string>Beypilot uses Accessibility to press buttons and type in apps for you, and to stop the moment you touch the mouse or keyboard.</string>
 	<key>NSHumanReadableCopyright</key>
-	<string>MIT License</string>
+	<string>Copyright (c) DevSolux (www.devsolux.com). MIT License.</string>
 </dict>
 </plist>

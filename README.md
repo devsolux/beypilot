@@ -557,3 +557,7 @@ Report security issues privately using the instructions in [SECURITY.md](SECURIT
 ## License
 
 Beypilot is available under the [MIT License](LICENSE).
+
+Copyright (c) DevSolux (www.devsolux.com)
+
+The [LICENSE](LICENSE) file holds every copyright notice and the full terms. Dependencies keep their own licenses.

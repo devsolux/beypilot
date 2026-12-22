@@ -67,6 +67,8 @@ install -m 0755 "$ROOT/clients/linux/packaging/AppRun" "$APPDIR/AppRun"
 install -m 0644 "$ROOT/clients/linux/packaging/com.devsolux.beypilot.desktop" "$APPDIR/com.devsolux.beypilot.desktop"
 install -m 0644 "$ROOT/clients/linux/packaging/beypilot.png" "$APPDIR/beypilot.png"  # scripts/make_icons.py
 ln -s beypilot.png "$APPDIR/.DirIcon"
+# The MIT License asks for its notice in every copy.
+install -D -m 0644 "$ROOT/LICENSE" "$APPDIR/usr/share/doc/beypilot/LICENSE"
 if [ -n "$FEATURES" ]; then
   # AppRun checks for the host's libpipewire before it starts the client
   # and prints the install command when it is missing.

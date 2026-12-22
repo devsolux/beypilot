@@ -122,6 +122,5 @@ real Linux, see `clients/README.md`):
 ## Credit
 
 The Windows key and pointer mapping (`clients/windows/src/keys.rs`) is ported
-from the Windows port in the aievolutionpl/Voice-control-agent fork
-(`src/beypilot/act/windows.py`, MIT,
-https://github.com/aievolutionpl/Voice-control-agent/blob/main/LICENSE).
+from the Windows port in aievolutionpl/Voice-control-agent (`act/windows.py`,
+MIT, https://github.com/aievolutionpl/Voice-control-agent/blob/main/LICENSE).

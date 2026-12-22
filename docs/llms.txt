@@ -5,7 +5,7 @@
 Repository: https://github.com/devsolux/beypilot
 Website: https://devsolux.github.io/beypilot/
 Latest release: https://github.com/devsolux/beypilot/releases/latest
-License: MIT
+License: MIT (https://github.com/devsolux/beypilot/blob/main/LICENSE), Copyright (c) DevSolux (www.devsolux.com)
 
 ## Facts
 

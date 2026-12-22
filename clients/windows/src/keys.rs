@@ -1,8 +1,8 @@
 //! Key names to Windows virtual-key codes, and planned events to SendInput
 //! records. Pure: no Win32 calls, so it is tested on any OS.
 //!
-//! Ported from the Windows port in the aievolutionpl/Voice-control-agent fork
-//! of Beypilot, file `src/beypilot/act/windows.py`, MIT licensed
+//! Ported from the Windows port in aievolutionpl/Voice-control-agent, file
+//! `act/windows.py`, MIT licensed
 //! (<https://github.com/aievolutionpl/Voice-control-agent/blob/main/LICENSE>):
 //! the virtual-key table, extended keys,
 //! the 65536-unit absolute pointer mapping, Unicode typing as UTF-16 units and
