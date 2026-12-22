@@ -173,4 +173,31 @@ final class FakeRecognizer: OnDeviceRecognizer {
         s.sendAudio(PCMChunker.littleEndian([8]), seq: 4)  // after release (Live streams this way): not kept
         #expect(s.talkPCM == PCMChunker.littleEndian([7]))
     }
+
+    /// macOS's speech service can stay silent: push to talk then ended with
+    /// nothing on screen. After the limit it counts as "not transcribed", and
+    /// the brain's message shows what to set up.
+    @Test func aSpeechServiceThatNeverAnswersIsGivenUp() async throws {
+        let cancelled = Flag()
+        await #expect(throws: OnDeviceSpeechError.noAnswer) {
+            try await AppleOnDeviceSpeech.answer(within: 0.05) { _ in { cancelled.set() } }
+        }
+        #expect(cancelled.isSet)
+        // An answer in time wins, once; the limit and later callbacks change nothing.
+        let late = Flag()
+        let text = try await AppleOnDeviceSpeech.answer(within: 0.05) { answer in
+            answer(.success("hello"))
+            answer(.failure(OnDeviceSpeechError.nothingHeard))
+            return { late.set() }
+        }
+        try await Task.sleep(nanoseconds: 150_000_000)
+        #expect(text == "hello" && !late.isSet)
+    }
+
+    final class Flag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var on = false
+        func set() { lock.withLock { on = true } }
+        var isSet: Bool { lock.withLock { on } }
+    }
 }

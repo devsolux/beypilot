@@ -68,6 +68,7 @@ public enum OnDeviceSpeechError: Error, Equatable {
     case notOnDevice
     case noAudio
     case nothingHeard
+    case noAnswer  // macOS's speech service never called back
 }
 
 /// The real recognizer. Tests use a fake: nothing here touches the microphone,
@@ -120,17 +121,37 @@ public final class AppleOnDeviceSpeech: OnDeviceRecognizer {
         let request = Self.request()
         request.append(buffer)
         request.endAudio()
-        let once = Once()
-        return try await withCheckedThrowingContinuation { c in
-            _ = recognizer.recognitionTask(with: request) { result, error in
+        return try await Self.answer(within: Self.patience) { answer in
+            let task = recognizer.recognitionTask(with: request) { result, error in
                 if let error {
-                    if once.take() { c.resume(throwing: error) }
+                    answer(.failure(error))
                 } else if let result, result.isFinal {
                     let text = result.bestTranscription.formattedString
-                    if once.take() {
-                        if text.isEmpty { c.resume(throwing: OnDeviceSpeechError.nothingHeard) } else { c.resume(returning: text) }
-                    }
+                    answer(text.isEmpty ? .failure(OnDeviceSpeechError.nothingHeard) : .success(text))
                 }
+            }
+            return { task.cancel() }
+        }
+    }
+
+    /// How long the speech service gets for one push to talk (`maxBytes` is
+    /// two minutes of speech; it is transcribed much faster than spoken).
+    static let patience = 60.0
+
+    /// The first answer `start` reports, or `noAnswer` after `limit` seconds:
+    /// the service can stay silent forever, and the user would then see
+    /// nothing at all after speaking. `start` returns how to cancel.
+    static func answer(within limit: Double,
+                       _ start: (@escaping (Result<String, Error>) -> Void) -> () -> Void) async throws -> String {
+        let once = Once()
+        return try await withCheckedThrowingContinuation { c in
+            let cancel = start { result in
+                if once.take() { c.resume(with: result) }
+            }
+            DispatchQueue.global().asyncAfter(deadline: .now() + limit) {
+                guard once.take() else { return }
+                cancel()
+                c.resume(throwing: OnDeviceSpeechError.noAnswer)
             }
         }
     }
