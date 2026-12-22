@@ -108,6 +108,7 @@ def fetch(cache: Path) -> Path:
     if not dest.exists():
         log(f"downloading {RUNTIME['asset']}")
         tmp = dest.with_suffix(".part")
+        tmp.unlink(missing_ok=True)  # an earlier broken download is not this one's result
         # macOS curl uses the system trust store (a python.org or pyenv Python
         # may have no CA bundle); https only, redirects to GitHub's CDN allowed.
         subprocess.run(
@@ -126,6 +127,8 @@ def fetch(cache: Path) -> Path:
             ],
             check=True,
         )
+        if not tmp.exists():  # macOS 27's curl exits 0 after a failed download when --retry is on
+            raise SystemExit(f"error: could not download {RUNTIME_URL}")
         tmp.rename(dest)
     got = sha256(dest)
     if got != RUNTIME["sha256"]:
