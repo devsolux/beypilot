@@ -89,6 +89,10 @@ public final class SecureFieldMask: @unchecked Sendable {
     /// The last scan: its app, when, and the password fields found.
     private var last: (pid: pid_t, at: Double, rects: [CGRect])?
     private var scanning = false
+    /// Counts display changes: the places a scan found before the last one
+    /// are not where the fields are now. `scanned`: the count of the last scan kept.
+    private var arrangement = 0
+    private var scanned = 0
     private var pageChecks: [Int: (at: Double, result: PageCheck)] = [:]
     private var pageChecking = Set<Int>()
     private var trust: (at: Double, ok: Bool)?
@@ -118,6 +122,8 @@ public final class SecureFieldMask: @unchecked Sendable {
         let pageHold = webPage.flatMap { self.pageHold($0) }
         guard let pid else { return pageHold.map { .hold($0) } ?? .mask(out) }
         lock.lock()
+        let started = arrangement
+        let outdated = scanned != started
         let known = last?.pid == pid ? last?.rects ?? [] : []
         let due = !scanning && (last?.pid != pid || now() - (last?.at ?? 0) >= ttl)
         if due { scanning = true }
@@ -126,7 +132,10 @@ public final class SecureFieldMask: @unchecked Sendable {
             let refresh: @Sendable () -> Void = { [self] in
                 let found = scan(pid)
                 lock.lock()
-                last = (pid, now(), found.rects)
+                if arrangement == started {
+                    last = (pid, now(), found.rects)
+                    scanned = started
+                }
                 scanning = false
                 let first = found.capped && cappedLogged.insert(pid).inserted
                 lock.unlock()
@@ -147,8 +156,18 @@ public final class SecureFieldMask: @unchecked Sendable {
             }
         }
         if let pageHold { return .hold(pageHold) }
+        if outdated { return .hold(.focusedUnknown) }  // until a scan of the new arrangement is in
         out += known
         return .mask(out)
+    }
+
+    /// The displays were rearranged or resized: forget where the fields were.
+    /// Frames hold until the front app was scanned again (at most 0.3 s).
+    func displaysMoved() {
+        lock.lock()
+        defer { lock.unlock() }
+        arrangement += 1
+        last = nil
     }
 
     /// Focus is somewhere in this page and the page would not say where. Held

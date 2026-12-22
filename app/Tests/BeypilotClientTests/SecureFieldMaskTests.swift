@@ -31,6 +31,7 @@ import Testing
         var frames = [CapturedFrame]()
         let capture = ScreenCapturer(options: CaptureOptions(), clock: SessionClock()) { frames.append($0) }
         var scopes: [SecureFieldMask.Scope] = []
+        capture.displays = { [shown = capture.fullDisplay] in [shown] }
         capture.secureFields = { scope in
             scopes.append(scope)
             // One field inside the frame, one half off its left edge, one off the frame, one NaN.
@@ -64,6 +65,7 @@ import Testing
         capture.onLog = { logs.append($0) }
         capture.onError = { errors.append($0) }
         var verdict = SecureFieldMask.Verdict.hold(.noBounds)
+        capture.displays = { [shown = capture.fullDisplay] in [shown] }
         capture.secureFields = { _ in verdict }
         for _ in 0..<3 { capture.emit(try Self.white(), width: 160, height: 120, changed: [], area: Self.area) }
         #expect(frames.isEmpty)
@@ -180,6 +182,26 @@ import Testing
             #expect(m.verdict(.app(pid + 1)) == .mask([Self.secureField]))
             #expect(box.queued.count == 1)
         }
+    }
+
+    /// The displays were rearranged: fields found before that are not where
+    /// they were, so nothing is sent until the app was scanned again, and a
+    /// scan that was already running does not count.
+    @Test func rearrangedDisplaysHoldFramesUntilTheNextScan() {
+        let (m, box) = mask { _ in .none }
+        let old = CGRect(x: 10, y: 10, width: 5, height: 5), new = CGRect(x: 300, y: 10, width: 5, height: 5)
+        #expect(m.verdict(.app(42)) == .mask([]))
+        box.queued.removeFirst()()
+        #expect(m.verdict(.app(42)) == .mask([old]))
+        box.t = 1
+        #expect(m.verdict(.app(42)) == .mask([old]))  // a new scan starts
+        m.displaysMoved()
+        #expect(m.verdict(.app(42)) == .hold(.focusedUnknown) && box.queued.count == 1)
+        box.queued.removeFirst()()  // the scan from before the change
+        #expect(m.verdict(.app(42)) == .hold(.focusedUnknown) && box.queued.count == 1)
+        m.scan = { _ in .init(rects: [new]) }
+        box.queued.removeFirst()()
+        #expect(m.verdict(.app(42)) == .mask([new]))
     }
 
     /// The holds do not change for our own app: no Accessibility, or a focus

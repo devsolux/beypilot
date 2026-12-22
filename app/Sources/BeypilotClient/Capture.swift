@@ -24,6 +24,10 @@ public struct CapturedFrame: Sendable {
     /// When ScreenCaptureKit captured the pixels (session clock, at most `ts`);
     /// nil when unknown, e.g. the gray placeholder frame.
     public var captured: Double?
+    /// The whole display the pixels came from, as it was arranged then: once
+    /// it moves or is resized, this frame's points are no longer places on the
+    /// desktop. Nil for the gray placeholder frame.
+    public var screen: DisplayGeometry?
 
     public var mapping: Mapping { Mapping(shotW: width, shotH: height, display: display) }
     public var meta: FrameMeta {
@@ -68,6 +72,9 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
     let clock: SessionClock
     let onFrame: (CapturedFrame) -> Void
     public var onError: ((String) -> Void)?
+    /// A running capture ended although nobody stopped it (macOS ended the
+    /// stream, the display is gone). The session starts it again.
+    public var onEnded: ((Error) -> Void)?
     /// Diagnostics (target window changes, region switches), logged only,
     /// never sent to the brain.
     public var onLog: ((String) -> Void)?
@@ -269,23 +276,40 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
     /// The display a move is waiting for; every frame is dropped meanwhile.
     var movingTo: UInt32?
     var moveFailReported: UInt32?
+    /// Since when frames are dropped because the captured display changed or
+    /// is gone (session clock), and how long before capture starts over.
+    var blockedSince: Double?
+    var blockedLimit = 5.0
+    /// The cached password fields are places on the old arrangement. Replaceable in tests.
+    var displaysMoved: () -> Void = { SecureFieldMask.shared.displaysMoved() }
     /// Bumped whenever the filter changes: a snapshot asked for before is dropped.
     var filterGeneration = 0
 
-    /// Point the running stream at display `dest` with the same Private-mode
-    /// filter (only the bound process instance) and crop rule, then answer
+    /// Point the running stream at display `dest` as it is arranged now, with
+    /// the same filter (Private mode: only the bound process instance; else
+    /// `id` is nil and it is the whole display) and crop rule, then answer
     /// with the new geometry, or nil when it could not. Replaceable in tests.
-    lazy var retarget: (UInt32, ProcessIdentity, @escaping (DisplayMove?) -> Void) -> Void = { [weak self] dest, id, done in
+    lazy var retarget: (UInt32, ProcessIdentity?, @escaping (DisplayMove?) -> Void) -> Void = { [weak self] dest, id, done in
         guard let self, let s = self.stream else { return done(nil) }
-        let crop = self.options.cropToTarget
+        let crop = self.options.cropToTarget, mode = self.options.mode, includeOwn = self.options.includeOwnWindows
         Task {
             guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false),
-                  let d = content.displays.first(where: { $0.displayID == dest }),
-                  ProcessIdentity.stillBound(id, current: ProcessIdentity.of(id.pid)),
-                  let app = ScreenCapturer.capturableApp(pid: id.pid, in: content) else { return done(nil) }
+                  let d = content.displays.first(where: { $0.displayID == dest }) else { return done(nil) }
             let full = Displays.geometry(for: dest)
-            let area = crop ? (ScreenCapturer.appRegion(pid: id.pid, in: full) ?? full) : full
-            let filter = ScreenCapturer.appFilter(d, app: app)
+            let area: DisplayGeometry
+            let filter: SCContentFilter
+            if let id {
+                guard ProcessIdentity.stillBound(id, current: ProcessIdentity.of(id.pid)),
+                      let app = ScreenCapturer.capturableApp(pid: id.pid, in: content) else { return done(nil) }
+                area = crop ? (ScreenCapturer.appRegion(pid: id.pid, in: full) ?? full) : full
+                filter = ScreenCapturer.appFilter(d, app: app)
+            } else {
+                // Whole display: only in screen mode, never in Private mode.
+                guard mode == .screen else { return done(nil) }
+                area = full
+                filter = ScreenCapturer.displayFilter(d, content: content, includeOwn: includeOwn,
+                                                      me: ProcessInfo.processInfo.processIdentifier)
+            }
             do {
                 try await s.updateContentFilter(filter)
                 try await s.updateConfiguration(self.configuration(for: area, full: full))
@@ -303,17 +327,34 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
     /// configuration are live, every frame is dropped, so nothing of the old
     /// display (or mapped with its geometry) goes out after the move. A failed
     /// move keeps dropping and is tried again a second later.
+    /// The same switch follows the captured display itself, in both modes,
+    /// when it is rearranged or resized: its old geometry would black out
+    /// password fields, and click, in the wrong place.
     /// Returns true while a move is in progress. Runs on the capture queue.
-    func followDisplay(_ id: ProcessIdentity) -> Bool {
-        guard let dest = Self.movedDisplay(from: fullDisplay.id, displays: displays(), windows: appWindows(id.pid)) else {
+    func followDisplay() -> Bool {
+        let all = displays()
+        let dest: UInt32
+        if let id = bound, let other = Self.movedDisplay(from: fullDisplay.id, displays: all, windows: appWindows(id.pid)) {
+            dest = other
+            if movingTo != dest { onLog?("capture display \(fullDisplay.id) -> \(dest): the shared app moved") }
+        } else if all.contains(fullDisplay) {
             movingTo = nil  // back on (or partly on) the capture display, or hidden: no move
+            blockedSince = nil
             return false
+        } else if all.contains(where: { $0.id == fullDisplay.id }) {
+            dest = fullDisplay.id
+            if movingTo != dest { onLog?("capture display \(dest) was moved or resized") }
+        } else {
+            // No display at all: the screens are asleep, wait for them. Else
+            // this one was unplugged; `blockedLimit` starts capture over.
+            blockedSince = all.isEmpty ? nil : blockedSince ?? clock.now()
+            return true
         }
-        if movingTo != dest { onLog?("capture display \(fullDisplay.id) -> \(dest): the shared app moved") }
+        blockedSince = blockedSince ?? clock.now()
         movingTo = dest
         regionPending = true
         filterGeneration &+= 1
-        retarget(dest, id) { [weak self] move in
+        retarget(dest, bound) { [weak self] move in
             guard let self else { return }
             let applied = mach_absolute_time()
             self.queue.async {
@@ -321,10 +362,13 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
                 guard let move, !self.stopped, self.movingTo == dest else {
                     if move == nil, self.moveFailReported != dest {
                         self.moveFailReported = dest
-                        self.onError?("capture could not follow the shared app to another display; retrying, reconnect if it stays blank")
+                        self.onError?(self.bound == nil
+                            ? "capture could not follow a change of the displays; retrying, reconnect if it stays blank"
+                            : "capture could not follow the shared app to another display; retrying, reconnect if it stays blank")
                     }
                     return
                 }
+                self.displaysMoved()  // before any frame of the new arrangement
                 self.fullDisplay = move.full
                 self.display = move.area
                 if let filter = move.filter { self.snapshotFilter = filter }
@@ -333,18 +377,24 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
                 self.gate.reset()
                 self.movingTo = nil
                 self.moveFailReported = nil
+                self.blockedSince = nil
                 self.onLog?("capture region \(Self.describe(move.area)) on display \(move.full.id)")
             }
         }
         return true
     }
 
-    /// Follow the target app's windows (moved to another display, moved,
-    /// resized, a dialog opened). Runs on the capture queue at most once a second.
+    /// Follow the captured display (moved, resized) and the target app's
+    /// windows (moved to another display, moved, resized, a dialog opened).
+    /// Runs on the capture queue at most once a second.
     func refreshRegionIfDue() {
-        guard let id = bound, !regionPending, clock.now() - lastRegionCheck >= 1 else { return }
+        if let since = blockedSince, clock.now() - since >= blockedLimit {
+            blockedSince = nil
+            return ended(Self.displayLost)
+        }
+        guard !regionPending, clock.now() - lastRegionCheck >= 1 else { return }
         lastRegionCheck = clock.now()
-        if followDisplay(id) { return }
+        if followDisplay() { return }
         guard let pid = targetPID, let s = stream else { return }
         if let onLog {
             // Diagnostics: every change in the process's windows (any layer,
@@ -404,10 +454,15 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
     var regionPending = false
     var regionSince: UInt64 = 0
 
+    /// The captured display is still where, and as large as, `fullDisplay`
+    /// says. Read for every frame: the once-a-second check alone would let
+    /// frames out with the old geometry in between.
+    var displayUnchanged: Bool { displays().contains(fullDisplay) }
+
     /// The geometry `pb` was captured with, or nil when the frame may belong
     /// to a configuration other than the current one.
     func geometry(of pb: CVPixelBuffer, displayTime: UInt64?) -> DisplayGeometry? {
-        if regionPending || movingTo != nil { return nil }
+        if regionPending || movingTo != nil || !displayUnchanged { return nil }
         if let t = displayTime, t < regionSince { return nil }
         let (w, h) = Mapping.frameSize(widthPt: display.widthPt, heightPt: display.heightPt, scale: display.scale, maxEdge: options.maxEdge)
         guard CVPixelBufferGetWidth(pb) == w, CVPixelBufferGetHeight(pb) == h else { return nil }
@@ -443,7 +498,8 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
                 guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
                 else { return }
                 let me = ProcessInfo.processInfo.processIdentifier
-                let filter = Self.displayFilter(d, content: content, includeOwn: includeOwn, me: me)
+                let now = content.displays.first { $0.displayID == d.displayID } ?? d  // as it is arranged now
+                let filter = Self.displayFilter(now, content: content, includeOwn: includeOwn, me: me)
                 try? await s.updateContentFilter(filter)
                 self.queue.async { self.snapshotFilter = filter }  // quiet-stream snapshots see the same windows
             }
@@ -513,8 +569,17 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
         }
     }
 
-    public func stream(_ stream: SCStream, didStopWithError error: Error) {
+    public func stream(_ stream: SCStream, didStopWithError error: Error) { ended(error) }
+
+    static let displayLost = NSError(domain: "Beypilot", code: 4, userInfo: [NSLocalizedDescriptionKey: "the captured display is gone"])
+
+    /// Capture ended although nobody called stop(): stop for good and say so,
+    /// or the brain would wait for frames that never come.
+    func ended(_ error: Error) {
+        guard !stopped else { return }
+        stop()
         onError?("capture stopped: \(error.localizedDescription)")
+        onEnded?(error)
     }
 
     public func stream(_ stream: SCStream, didOutputSampleBuffer sb: CMSampleBuffer, of type: SCStreamOutputType) {
@@ -554,6 +619,8 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
     /// frame: same geometry check, Private-mode binding and password mask.
     /// New pixels, never an old frame with a new time. Runs on the capture queue.
     func quietTick() {
+        guard !stopped else { return }
+        refreshRegionIfDue()  // a silent stream still follows its display
         guard !stopped, !snapshotPending, !regionPending else { return }
         let asked = clock.now()
         guard asked - lastCallback >= options.heartbeat, asked - lastSent >= options.heartbeat else { return }
@@ -634,7 +701,9 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
             let image = Self.redacted(CIImage(cvPixelBuffer: pb), fields: fields, width: width, height: height, area: area)
             jpeg = Self.jpeg(image, quality: options.jpegQuality, context: ci)
         }
-        guard let jpeg, !stopped else { return }
+        // The display may have moved while the fields were read: they may then
+        // be hidden in the wrong place.
+        guard let jpeg, !stopped, displayUnchanged else { return }
         send(jpeg, width: width, height: height, changed: changed, area: area, windows: windows, captured: captured)
     }
 
@@ -704,7 +773,7 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
         lastSent = ts
         framesSent += 1
         onFrame(CapturedFrame(jpeg: jpeg, seq: seq, ts: ts, width: width, height: height, display: area, changedRect: changed,
-                              cropped: area != fullDisplay, windows: windows, captured: captured))
+                              cropped: area != fullDisplay, windows: windows, captured: captured, screen: fullDisplay))
     }
 
     static func jpeg(_ pb: CVPixelBuffer, quality: Double, context: CIContext) -> Data? {

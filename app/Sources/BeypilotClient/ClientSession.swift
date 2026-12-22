@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import BeypilotCore
+import ScreenCaptureKit
 
 public struct SessionConfig {
     public var brainURL = URL(string: Beypilot.defaultBrainURL)!
@@ -134,6 +135,8 @@ public final class ClientSession {
     public private(set) var sessionID: String?
     public private(set) var busy = false
     public private(set) var stopped = false
+    /// close() ran. Unlike `stopped` (Esc twice), nothing resumes this session.
+    private var closed = false
     private var planning = false
     private var takeoverPending = false
     var acceptsTakeover: Bool {
@@ -145,6 +148,13 @@ public final class ClientSession {
     var history: FrameHistory
     var frames: [UInt32: Mapping] = [:]
     var latest: Mapping?
+    /// The display the last frame shows, as it was arranged then, and the
+    /// first frame that shows it so. Points of older frames are places on
+    /// the old arrangement.
+    var frameScreen: DisplayGeometry?
+    var frameScreenSince: UInt32 = 0
+    /// Every connected display. Replaceable in tests.
+    var displays: () -> [DisplayGeometry] = { Displays.all() }
     /// Runs dry-run commands. Internal so tests can read what it recorded.
     let simulation = Executor(mode: .dryRun)
     /// Changes on every stop. A command checks it on the executor queue right
@@ -323,6 +333,7 @@ public final class ClientSession {
     }
 
     public func close() {
+        closed = true
         stopped = true
         connection.onEvent = nil
         connection.onOpen = nil
@@ -429,10 +440,17 @@ public final class ClientSession {
                 }
             }
         }
+        c.onEnded = { [weak self, weak c] error in
+            DispatchQueue.main.async {
+                guard let self, let c else { return }
+                self.captureEnded(c, error: error)
+            }
+        }
         capturer = c
         capturing = true
+        let begin = beginCapture
         Task {
-            do { try await c.start() } catch {
+            do { try await begin(c) } catch {
                 await MainActor.run {
                     self.captureStartFailed(c, error: error, permitted: ScreenCapturer.hasPermission)
                 }
@@ -441,7 +459,49 @@ public final class ClientSession {
         watchTargetApp()
     }
 
+    /// Starts a capturer. Replaceable in tests, which never capture.
+    var beginCapture: (ScreenCapturer) async throws -> Void = { try await $0.start() }
+
     private var lastCaptureFailure: String?
+    /// How long to wait before capture that ended by itself is started again;
+    /// doubled up to 16 s while that fails. Nil while capture works.
+    var captureRetry: Double?
+
+    /// A running capture ended although this session did not stop it. Start it
+    /// again, on the display in use now, instead of leaving the brain without
+    /// a picture; unless the user pressed Stop Sharing in the menu bar.
+    func captureEnded(_ source: ScreenCapturer, error: Error) {
+        guard capturer === source, !closed else { return }
+        let cause = error as NSError
+        events.log("capture ended: \(cause.domain) (\(cause.code))")
+        if cause.domain == SCStreamErrorDomain, cause.code == SCStreamError.Code.userStopped.rawValue {
+            capturing = true  // no retry by watchTargetApp either
+            captureRetry = nil
+            reportCapture("Screen sharing stopped. Reconnect.")
+            return
+        }
+        capturing = false
+        captureRetry = captureRetry ?? 1
+        retryCapture()
+    }
+
+    private func retryCapture() {
+        guard let delay = captureRetry else { return }
+        captureRetry = min(delay * 2, 16)
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay * captureRetryUnit) { [weak self] in
+            guard let self, !self.closed, !self.capturing, self.captureRetry != nil else { return }
+            self.events.log("capture: starting again")
+            self.startCapture()
+        }
+    }
+
+    /// Seconds in one unit of `captureRetry`; shorter in tests.
+    var captureRetryUnit = 1.0
+
+    private func reportCapture(_ message: String) {
+        overlay?.model.showError(message)
+        events.error(ErrorEvent(code: "capture_start", message: message))
+    }
 
     /// The socket can be healthy even when capture never produced a frame.
     /// Keep system error text and private app names out of the overlay.
@@ -458,11 +518,11 @@ public final class ClientSession {
             message = "Screen capture failed. Try reconnecting."
         }
         events.log("capture failed: \(cause.domain) (\(cause.code))")
+        retryCapture()  // only when it had been running before
         // Launching any app can trigger a retry in Private mode.
         guard lastCaptureFailure != message else { return }
         lastCaptureFailure = message
-        overlay?.model.showError(message)
-        events.error(ErrorEvent(code: "capture_start", message: message))
+        reportCapture(message)
     }
 
     /// False when target-app capture refused (app not on screen yet) or the
@@ -707,7 +767,9 @@ public final class ClientSession {
     func sendFrame(_ f: CapturedFrame) {
         guard connection.isOpen, mayTalk else { return }
         lastCaptureFailure = nil
+        captureRetry = nil
         lastFrameSeq = max(lastFrameSeq, f.seq)
+        if let screen = f.screen { noteScreen(screen, seq: f.seq) }
         // A frame goes out: whatever held frames before (even a capture that
         // was restarted while holding) is over.
         if framesHeld != nil { heldFrames(nil, since: 0) }
@@ -1260,6 +1322,12 @@ public final class ClientSession {
             finish(cmd, ExecOutcome(ok: false, error: "stale_target", via: "none"))
             return
         }
+        // The display moved since the frame: the point is now another place,
+        // maybe on another display.
+        if !readsItsFrame, command.point != nil, screenMoved(since: cmd.frame_seq) {
+            finish(cmd, ExecOutcome(ok: false, error: "stale_target", via: "none"))
+            return
+        }
         // Never block the serial input queue (and therefore Stop) on a wait.
         if case .wait(let ms) = command {
             DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(ms)) { [weak self] in
@@ -1307,6 +1375,21 @@ public final class ClientSession {
                 self.finish(cmd, out)
             }
         }
+    }
+
+    /// Frame `seq` shows `screen`.
+    func noteScreen(_ screen: DisplayGeometry, seq: UInt32) {
+        guard screen != frameScreen else { return }
+        frameScreen = screen
+        frameScreenSince = seq
+    }
+
+    /// The display a frame showed was moved, resized or unplugged after frame
+    /// `seq` (nil: the latest one).
+    func screenMoved(since seq: UInt32?) -> Bool {
+        guard let screen = frameScreen else { return false }
+        if let seq, seq < frameScreenSince { return true }
+        return !displays().contains(screen)
     }
 
     /// What the brain gets for one command: `error` and `observed` only,

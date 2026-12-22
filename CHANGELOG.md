@@ -43,6 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Text with Unicode line separators no longer breaks a model's reply, and two ChatGPT messages in one turn no longer run together.
 - Live: the microphone keeps working after Live reconnects.
 - `docs/install.sh` says when a download failed instead of reporting a wrong checksum.
+- Mac: when a display is moved, resized or unplugged while your screen is shared, no frame goes out until password masking and click positions match the new arrangement. Capture that ends by itself starts again; Stop Sharing in the menu bar stays stopped.
 - Mac: Private mode with no app picked shares nothing and clicks nothing. It behaved like the whole screen.
 - Mac: a button or Return is no longer pressed a second time when the app is slow to answer.
 - Mac: Esc twice takes effect at once while an app is opening, and quitting no longer waits for a brain that is still starting.
