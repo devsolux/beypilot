@@ -180,3 +180,17 @@ def test_an_instant_command_does_nothing_and_names_a_hold_that_lasts():
             assert not s.acted
 
     asyncio.run(run())
+
+
+def test_a_cleared_hold_leaves_the_client_state():
+    """The Mac app leaves the field out once frames flow again. The prompt went
+    on saying "frames_held" for the rest of the session."""
+
+    async def run():
+        async with client("background") as (ws, s):
+            await state(ws, frames_held=HELD, frames_held_since=1.0)
+            assert s.state["frames_held"] == HELD
+            await state(ws)
+            assert "frames_held" not in s.state and "frames_held_since" not in s.state
+
+    asyncio.run(run())

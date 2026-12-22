@@ -823,9 +823,11 @@ class Session:
                 # never half of it.
                 self.note_frames_held(d.get("frames_held"))
                 self.state.pop("ax_focus", None)
-                # The same for the front app's bundle id: a report without
-                # it (another app in front in Private mode) is unknown.
-                self.state.pop("frontmost_bundle", None)
+                # The same for the front app and its bundle id (another app is
+                # in front in Private mode), and for a hold that has cleared:
+                # the Mac app leaves out a field that has no value.
+                for name in ("frontmost_app", "frontmost_bundle", "frames_held", "frames_held_since"):
+                    self.state.pop(name, None)
                 self.state.update(d)
                 self.state_t = time.monotonic()
                 if "drive_consent" in d:

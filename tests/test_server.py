@@ -705,3 +705,20 @@ def test_drive_is_not_restored_once_its_consent_is_gone():
             assert s.mode == "dry-run"
 
     asyncio.run(run())
+
+
+def test_a_report_without_a_front_app_clears_the_last_one():
+    """The Mac app leaves out a field that has no value, so the brain kept the
+    shared app as the front one and Insert's Private-mode check never ran."""
+
+    async def run():
+        async with client("drive", target_app="Notes", capture="app", drive_consent=True) as (ws, s):
+            state = dict(held=[], pointer=dict(x=1, y=1), drive_consent=True)
+            await send(ws, "client.state", frontmost_app="Notes", frontmost_bundle="com.apple.Notes", **state)
+            await send(ws, "client.state", **state)
+            await send(ws, "answer.insert", text="a private answer")
+            error = await until(ws, "error", code="insert")
+            assert "Private mode inserts only into the shared app" in error["message"]
+            assert "frontmost_app" not in s.state
+
+    asyncio.run(run())
