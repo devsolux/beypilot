@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Private mode: Insert checks that the shared app is in front even when the Mac reports no front app.
 - Safety: a decision service that answers with nothing usable, such as a refusal, makes Beypilot ask you first.
 - Safety: buttons that send, delete, pay or sign in are recognized offline in Turkish, Italian, Dutch, Polish and Ukrainian too, and so is a spoken stop.
+- Safety: the terminal question and log show control characters instead of obeying them, so a command cannot redraw the question.
 - A reply that a provider ends early (a content filter, a server error, an interrupted ChatGPT turn) no longer runs its half-written last line. OpenAI replies cut at the token limit keep their finished lines.
 - Text with Unicode line separators no longer breaks a model's reply, and two ChatGPT messages in one turn no longer run together.
 - Live: the microphone keeps working after Live reconnects.

@@ -183,3 +183,34 @@ def test_the_live_prompt_still_takes_live_typed_after_it(tty, monkeypatch):
     assert cli.main(["run", "--provider", "ollama:test", "--live", "--text", "hi"]) == 0
     reader.join(5)
     start.assert_awaited_once()
+
+
+@pytest.mark.parametrize(
+    "hidden", ["\x1b[2K\r[confirm] scroll down", "\x1b]0;title\x07", "\x9b2K", "\u202egnp.exe", "\u2066x\u2069", "\x7f"]
+)
+def test_the_question_shows_hidden_characters_instead_of_obeying_them(monkeypatch, hidden):
+    """The model writes the line, and may be following a page on the screen.
+    An escape sequence in it erased the question and drew another one."""
+    asked = []
+    monkeypatch.setattr("beypilot.safety.gate.ask_line", lambda prompt: asked.append(prompt) or "n")
+    cmd = parse_line(f'type "pay now{hidden}"')
+    assert asyncio.run(terminal_confirm(cmd, Verdict("confirm", reason="pays"))) is False
+    question = asked[0].removeprefix("\n")
+    assert "pay now\\" in question
+    assert all(ch.isprintable() for ch in question), ascii(question)
+
+
+def test_ordinary_text_in_the_question_is_left_as_it_is(monkeypatch):
+    asked = []
+    monkeypatch.setattr("beypilot.safety.gate.ask_line", lambda prompt: asked.append(prompt) or "y")
+    text = "Grüße, şimdi öde, 送信, مرحبا, 👩\u200d💻"
+    assert asyncio.run(terminal_confirm(parse_line(f'type "{text}"'), Verdict("confirm", reason="sends"))) is True
+    assert text in asked[0]
+
+
+def test_the_console_log_shows_hidden_characters_too():
+    from beypilot.brain.loop import Printer
+
+    out = io.StringIO()
+    Printer(types.SimpleNamespace(now=lambda: 1.0), out)('cmd 1.1  type "a\x1b[2Jb"\n  gate: allow')
+    assert out.getvalue() == '[  1.000] cmd 1.1  type "a\\x1b[2Jb"\n  gate: allow\n'

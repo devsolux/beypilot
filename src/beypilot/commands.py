@@ -185,11 +185,24 @@ def element_text(cmd: Command) -> str:
     return element_describe(el) if el else ""
 
 
+# Terminal control characters, line separators and the marks that reverse the
+# direction of text.
+_HIDDEN = re.compile("[\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]")
+
+
+def visible(text: str) -> str:
+    """`text` with the characters that redraw a terminal or reorder what is
+    read written out (`\\x1b`). The model writes these lines and may be
+    following a page on the screen: an escape sequence in one could erase the
+    question the user answers and show another."""
+    return _HIDDEN.sub(lambda m: ascii(m.group())[1:-1], text)
+
+
 def describe_command(cmd: Command) -> str:
     """The line plus what an element id stands for, for the confirmation pill
     and logs: `press #12 (button "Send")`."""
     what = element_text(cmd)
-    return f"{cmd.raw} ({what})" if what else cmd.raw
+    return visible(f"{cmd.raw} ({what})" if what else cmd.raw)
 
 
 @dataclass

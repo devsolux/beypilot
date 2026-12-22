@@ -40,6 +40,7 @@ from ..commands import (
     element_describe,
     parse_line,
     quote,
+    visible,
 )
 from ..decide import base as dq
 from ..decide.base import Decider
@@ -345,6 +346,8 @@ class Printer:
         self.out = out or sys.stdout
 
     def __call__(self, msg: str) -> None:
+        # Model text is in here: it must not redraw the terminal (commands.visible).
+        msg = "\n".join(visible(line) for line in msg.split("\n"))
         self.out.write(f"[{self.clock.now():7.3f}] {msg}\n")
         self.out.flush()
 
