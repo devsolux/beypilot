@@ -78,6 +78,16 @@ def test_app_folder_and_longer_tasks_keep_their_meaning():
     assert instant.match("open example.com and find the docs") is None
 
 
+def test_local_file_names_that_are_also_domains_stay_names():
+    # .zip, .mov and .py are top-level domains: "open photos.zip" opened a
+    # website of that name instead of the file.
+    for name in ["photos.zip", "Holiday.MOV", "setup.py"]:
+        assert instant.match("open " + name).text == name
+    # A site under one still opens when the link is written out.
+    assert instant.match("open https://photos.zip").text == "https://photos.zip"
+    assert instant.match("open perplexity.ai").text == "https://perplexity.ai"
+
+
 def test_sentence_punctuation_only_leaves_a_bare_domain():
     # Quoted addresses are exact, and a path may really end in punctuation.
     assert instant.match('open "example.com."') is None

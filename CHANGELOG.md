@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A mode chosen for one task over MCP is for that task only. A Dry-run preview left your next request in Dry-run.
 - `beypilot mcp` finds the Mac app when port 8765 is taken, and its stop says so when there was nothing to stop. It also accepts long text in scripts such as Japanese.
 - Private mode: Insert checks that the shared app is in front even when the Mac reports no front app.
+- `open "photos.zip"` opens the file, not a website. The same goes for `.mov` and `.py`.
 - Safety: a decision service that answers with nothing usable, such as a refusal, makes Beypilot ask you first.
 - Safety: buttons that send, delete, pay or sign in are recognized offline in Turkish, Italian, Dutch, Polish and Ukrainian too, and so is a spoken stop.
 - Safety: the terminal question and log show control characters instead of obeying them, so a command cannot redraw the question.
