@@ -7,7 +7,9 @@
 //! Element lines (press #N, type #N, focus #N) do not come here: they go
 //! through UI Automation patterns ([`crate::uia`]), which is the preferred
 //! path. Posted messages do not change the keyboard state, so shortcuts with
-//! modifiers (ctrl+s) are refused here: they need drive mode.
+//! modifiers (ctrl+s) are refused here: they need drive mode. So do drags: an
+//! app that starts a drag and drop asks Windows for the real pointer and
+//! button, so it would drop at once, on whatever is under the user's pointer.
 
 use beypilot_client_core::lines::Button;
 use beypilot_client_core::plan::PlannedEvent;
@@ -19,10 +21,13 @@ pub const WM_KEYUP: u32 = 0x0101;
 pub const WM_CHAR: u32 = 0x0102;
 pub const WM_LBUTTONDOWN: u32 = 0x0201;
 pub const WM_LBUTTONUP: u32 = 0x0202;
+pub const WM_LBUTTONDBLCLK: u32 = 0x0203;
 pub const WM_RBUTTONDOWN: u32 = 0x0204;
 pub const WM_RBUTTONUP: u32 = 0x0205;
+pub const WM_RBUTTONDBLCLK: u32 = 0x0206;
 pub const WM_MBUTTONDOWN: u32 = 0x0207;
 pub const WM_MBUTTONUP: u32 = 0x0208;
+pub const WM_MBUTTONDBLCLK: u32 = 0x0209;
 pub const WM_MOUSEWHEEL: u32 = 0x020A;
 pub const WM_MOUSEHWHEEL: u32 = 0x020E;
 pub const MK_LBUTTON: usize = 0x0001;
@@ -49,6 +54,28 @@ fn button_msgs(b: Button) -> (u32, u32, usize) {
     }
 }
 
+/// The second press of a double click. Windows makes it from two real
+/// clicks; posted messages have to say it themselves.
+fn double_msg(b: Button) -> u32 {
+    match b {
+        Button::Left => WM_LBUTTONDBLCLK,
+        Button::Right => WM_RBUTTONDBLCLK,
+        Button::Middle => WM_MBUTTONDBLCLK,
+    }
+}
+
+/// `msg` for a window whose class takes double clicks (CS_DBLCLKS) or not:
+/// Windows sends the latter a second plain press, and so do we.
+pub fn for_class(msg: u32, takes_doubles: bool) -> u32 {
+    match msg {
+        _ if takes_doubles => msg,
+        WM_LBUTTONDBLCLK => WM_LBUTTONDOWN,
+        WM_RBUTTONDBLCLK => WM_RBUTTONDOWN,
+        WM_MBUTTONDBLCLK => WM_MBUTTONDOWN,
+        _ => msg,
+    }
+}
+
 const MODIFIER_NAMES: [&str; 12] = [
     "cmd",
     "win",
@@ -65,20 +92,35 @@ const MODIFIER_NAMES: [&str; 12] = [
 ];
 
 /// The messages for planned events. Mouse events need a point first (every
-/// planned click starts with a move); modifier keys are refused.
+/// planned click starts with a move); modifier keys and drags are refused
+/// before anything is posted.
 pub fn messages(events: &[PlannedEvent]) -> Result<Vec<Msg>, String> {
     let mut out = Vec::new();
     let mut at: Option<(f64, f64)> = None;
     let mut buttons = 0usize;
+    // The last press at this point: the next one of the same button makes a
+    // double click, the one after that starts over, as Windows counts them.
+    let mut single: Option<Button> = None;
     for e in events {
         match e {
-            PlannedEvent::MouseMove { x, y } => at = Some((*x, *y)),
+            PlannedEvent::MouseMove { .. } if buttons != 0 => {
+                return Err("bad_command: dragging needs drive mode on Windows".into());
+            }
+            PlannedEvent::MouseMove { x, y } => {
+                at = Some((*x, *y));
+                single = None;
+            }
             PlannedEvent::MouseDown { button } | PlannedEvent::MouseUp { button } => {
                 let (x, y) = at.ok_or("bad_command: no point for the click")?;
                 let (down, up, mk) = button_msgs(*button);
                 let msg = if matches!(e, PlannedEvent::MouseDown { .. }) {
                     buttons |= mk;
-                    down
+                    if single.take() == Some(*button) {
+                        double_msg(*button)
+                    } else {
+                        single = Some(*button);
+                        down
+                    }
                 } else {
                     buttons &= !mk;
                     up
@@ -168,6 +210,9 @@ pub fn point_lparam(x: i32, y: i32) -> isize {
 
 #[cfg(test)]
 mod tests {
+    use beypilot_client_core::lines::parse;
+    use beypilot_client_core::plan::{Mapping, plan};
+
     use super::*;
 
     #[test]
@@ -198,6 +243,82 @@ mod tests {
             messages(&[PlannedEvent::MouseDown { button: Button::Left }]).is_err(),
             "no point"
         );
+    }
+
+    fn mouse_msgs(line: &str) -> Result<Vec<u32>, String> {
+        let map = Mapping {
+            region: [0.0, 0.0, 640.0, 400.0],
+            frame: [640, 400],
+        };
+        let msgs = messages(&plan(&parse(line).unwrap(), &map).unwrap())?;
+        Ok(msgs
+            .iter()
+            .map(|m| match m {
+                Msg::Mouse { msg, x, y, .. } if (*x, *y) == (10.5, 20.5) => *msg,
+                other => panic!("{line}: {other:?}"),
+            })
+            .collect())
+    }
+
+    #[test]
+    fn a_second_press_is_a_double_click_message() {
+        // It used to be two plain clicks, so "double" opened nothing.
+        assert_eq!(
+            mouse_msgs("double 10 20").unwrap(),
+            [WM_LBUTTONDOWN, WM_LBUTTONUP, WM_LBUTTONDBLCLK, WM_LBUTTONUP]
+        );
+        assert_eq!(
+            mouse_msgs("click 10 20 x3").unwrap(),
+            [
+                WM_LBUTTONDOWN,
+                WM_LBUTTONUP,
+                WM_LBUTTONDBLCLK,
+                WM_LBUTTONUP,
+                WM_LBUTTONDOWN,
+                WM_LBUTTONUP
+            ]
+        );
+        let ev = [
+            PlannedEvent::MouseMove { x: 10.5, y: 20.5 },
+            PlannedEvent::MouseDown { button: Button::Left },
+            PlannedEvent::MouseUp { button: Button::Left },
+            PlannedEvent::MouseDown { button: Button::Right },
+            PlannedEvent::MouseUp { button: Button::Right },
+            PlannedEvent::MouseMove { x: 90.5, y: 20.5 },
+            PlannedEvent::MouseDown { button: Button::Right },
+        ];
+        // Another button or another point is not a double click.
+        assert!(messages(&ev).unwrap().iter().all(|m| !matches!(
+            m,
+            Msg::Mouse {
+                msg: WM_LBUTTONDBLCLK | WM_RBUTTONDBLCLK,
+                ..
+            }
+        )));
+    }
+
+    #[test]
+    fn a_window_that_takes_no_double_clicks_gets_a_second_press() {
+        for (double, down) in [
+            (WM_LBUTTONDBLCLK, WM_LBUTTONDOWN),
+            (WM_RBUTTONDBLCLK, WM_RBUTTONDOWN),
+            (WM_MBUTTONDBLCLK, WM_MBUTTONDOWN),
+        ] {
+            assert_eq!(for_class(double, true), double);
+            assert_eq!(for_class(double, false), down);
+        }
+        for msg in [WM_LBUTTONDOWN, WM_LBUTTONUP, WM_RBUTTONUP] {
+            assert_eq!(for_class(msg, false), msg);
+        }
+    }
+
+    #[test]
+    fn a_drag_is_refused_before_anything_is_posted() {
+        // It used to post a press at one end and a release at the other,
+        // with no move between them, and report success.
+        assert!(mouse_msgs("drag 10 20 300 200").unwrap_err().contains("drive mode"));
+        // Checked for the whole line first: `messages` returns all or nothing.
+        assert!(mouse_msgs("click 10 20").is_ok());
     }
 
     #[test]

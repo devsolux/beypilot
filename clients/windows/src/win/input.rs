@@ -19,8 +19,9 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     KEYBDINPUT, MAPVK_VK_TO_VSC, MOUSE_EVENT_FLAGS, MOUSEINPUT, MapVirtualKeyW, SendInput, VIRTUAL_KEY, VkKeyScanExW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    GUITHREADINFO, GetCursorPos, GetForegroundWindow, GetGUIThreadInfo, GetSystemMetrics, GetWindowThreadProcessId,
-    PostMessageW, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, WindowFromPoint,
+    CS_DBLCLKS, GCL_STYLE, GUITHREADINFO, GetClassLongW, GetCursorPos, GetForegroundWindow, GetGUIThreadInfo,
+    GetSystemMetrics, GetWindowThreadProcessId, PostMessageW, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN,
+    SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, WindowFromPoint,
 };
 
 use super::{monitor, probe};
@@ -99,10 +100,12 @@ fn background(events: &[PlannedEvent], target: TargetBinding) -> Result<&'static
                     return Err("off_target_window".into());
                 }
                 let mut client = screen;
-                // SAFETY: valid window and out pointer.
-                unsafe {
+                // SAFETY: valid window and out pointer; the class style is a plain read.
+                let style = unsafe {
                     let _ = ScreenToClient(h, &mut client);
-                }
+                    GetClassLongW(h, GCL_STYLE)
+                };
+                let msg = background::for_class(msg, style & CS_DBLCLKS.0 != 0);
                 post(h, msg, wparam, background::point_lparam(client.x, client.y))?;
             }
             Msg::Wheel { msg, x, y, delta } => {

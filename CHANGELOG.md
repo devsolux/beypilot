@@ -49,6 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Mac: Esc twice takes effect at once while an app is opening, and quitting no longer waits for a brain that is still starting.
 - Mac: Live's voice comes back after you switch headphones or speakers, and "Let the model see Beypilot" applies to the open session.
 - Mac: a brain address on `ws://[::1]` works with "Start the brain automatically". Push to talk with the Mac's own speech recognition gives up after a minute without an answer, and an update check no longer loses its result.
+- Windows: a double-click in Background is a real double-click. Drags in Background are refused with a message, because they could not work there.
 - The Windows installer and the Linux AppImage build in folders with a space in the path.
 
 ## [1.0.0] - 2026-12-18
