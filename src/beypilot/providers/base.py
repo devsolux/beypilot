@@ -30,6 +30,7 @@ from dataclasses import dataclass, field
 from typing import Protocol, runtime_checkable
 from collections.abc import AsyncIterator, Sequence
 
+from ..redact import redact_provider_text
 from ..types import Frame, Message, ToolSpec
 
 __all__ = [
@@ -161,6 +162,21 @@ def unreadable_reply(exc: BaseException) -> bool:
     return "xml syntax error" in text or "tool call parsing failed" in text
 
 
+# The reasons a provider gives when the model itself ended its reply.
+FINISHED = frozenset(
+    {"stop", "stop_sequence", "end_turn", "tool_calls", "tool_use", "function_call", "eos", "eos_token", "complete"}
+)
+TOKEN_LIMIT = frozenset({"length", "max_tokens", "MAX_TOKENS"})
+
+
+def ended_early(reason: object) -> bool:
+    """True when a reply stopped before the model was done with it: the token
+    limit, a content filter, a server error. A reason not known here counts
+    too, because running a half-written line (`click 640 3` for
+    `click 640 300`) is worse than asking for it again."""
+    return bool(reason) and str(reason).lower() not in FINISHED
+
+
 @dataclass
 class StreamTiming:
     """Wall-clock marks (time.monotonic seconds) for one streamed request."""
@@ -171,9 +187,16 @@ class StreamTiming:
     done_at: float | None = None
     input_tokens: int | None = None
     output_tokens: int | None = None
-    # The reply stopped at the output token limit (max_tokens): its last
+    # The reply stopped before the model finished it (`ended_early`): its last
     # line may be cut in the middle, so the loop does not run it.
     truncated: bool = False
+    cut_reason: str = ""  # what the provider called it, "" = the token limit
+
+    def finished(self, reason: object) -> None:
+        """Record the reason a provider gave for the end of its reply."""
+        if ended_early(reason):
+            self.truncated = True
+            self.cut_reason = "" if reason in TOKEN_LIMIT else redact_provider_text(str(reason))[:40]
 
     def mark_headers(self) -> None:
         if self.headers_at is None:

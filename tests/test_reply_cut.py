@@ -101,6 +101,56 @@ def test_adapters_say_when_the_reply_stopped_at_the_limit(mock, monkeypatch, spe
     p = get_provider(spec, cfg_with(monkeypatch, **env))
     assert "".join(collect(p)) == "click 1 2\nclick 6"
     assert p.timing.truncated is at_limit
+    assert p.timing.cut_reason == ""
+
+
+@pytest.mark.parametrize(
+    ("spec", "env", "event", "reason"),
+    [
+        (
+            "openrouter:some/model",
+            {"OPENROUTER_API_KEY": "k"},
+            {"choices": [{"delta": {"content": "click 6"}, "finish_reason": "content_filter"}]},
+            "content_filter",
+        ),
+        (
+            "openrouter:some/model",
+            {"OPENROUTER_API_KEY": "k"},
+            {"choices": [{"delta": {"content": "click 6"}, "finish_reason": "error"}]},
+            "error",
+        ),
+        (
+            "gemini:gemini-3.1-flash-lite",
+            {"GEMINI_API_KEY": "g"},
+            {"candidates": [{"content": {"parts": [{"text": "click 6"}]}, "finishReason": "SAFETY"}]},
+            "SAFETY",
+        ),
+    ],
+)
+def test_a_reply_a_provider_ended_early_counts_as_cut(mock, monkeypatch, spec, env, event, reason):
+    """Only the token limit counted, so a filter or a server error in the
+    middle of a line ran the half of it that had arrived."""
+    mock(lambda r: sse([event]))
+    p = get_provider(spec, cfg_with(monkeypatch, **env))
+    assert "".join(collect(p)) == "click 6"
+    assert p.timing.truncated and p.timing.cut_reason == reason
+
+
+def test_the_model_is_told_why_its_reply_ended_early():
+    class Filtered(CutProvider):
+        async def stream(self, messages, **kw):
+            async for piece in super().stream(messages, **kw):
+                yield piece
+            if len(self.calls) == 1:
+                self.timing.finished("content_filter")
+
+    script = "click 640 300\nclick 640 3"
+    brain, _, backend, _ = _live(script, max_turns=2)
+    brain.provider = Filtered(script=[script, 'done "ok"\n'])
+    asyncio.run(brain.run("click the button"))
+    assert _clicks(backend) == 1
+    told = brain.provider.calls[1]["messages"][1].content
+    assert "content_filter" in told and "token limit" not in told
 
 
 def _fill(value, stop):

@@ -901,3 +901,20 @@ def test_two_messages_in_one_turn_stay_on_their_own_lines():
 
     out, _ = run_memory(turn, consume)
     assert out.splitlines() == ["I'll open the menu first.", "click 640 300", "click 100 20"]
+
+
+@pytest.mark.parametrize(("status", "cut"), [("completed", False), ("interrupted", True)])
+def test_an_interrupted_turn_does_not_run_its_half_written_line(status, cut):
+    """`click 640 300` cut to `click 640 3` is a command the model never meant."""
+
+    async def turn(t):
+        await t.from_codex.put(note("item/agentMessage/delta", itemId="a", delta="click 1 2\nclick 640 3"))
+        await t.from_codex.put(note("turn/completed", turn={"id": "U", "status": status}))
+
+    async def consume(p):
+        return "".join([c async for c in p.stream(MSGS, images=[FRAME])]), p.timing.truncated
+
+    (out, truncated), _ = run_memory(turn, consume)
+    # The planning loop drops an unfinished last line of a cut reply (test_reply_cut.py).
+    assert out == ("click 1 2\nclick 640 3" if cut else "click 1 2\nclick 640 3\n")
+    assert truncated is cut

@@ -122,8 +122,7 @@ class VercelProvider(OpenAICompatibleProvider):
                     fn = tc.get("function") or {}
                     slot["name"] += fn.get("name") or ""
                     slot["arguments"] += fn.get("arguments") or ""
-                if choice.get("finish_reason") == "length":
-                    self.timing.truncated = True
+                self.timing.finished(choice.get("finish_reason"))
             usage = ev.get("usage")
             if usage:
                 self.timing.input_tokens = usage.get("prompt_tokens")

@@ -1936,16 +1936,19 @@ class Brain:
                     # the screen again with command feedback would waste a turn.
                     raise ProviderError("the planner returned no text")
                 elif getattr(getattr(self.provider, "timing", None), "truncated", False) and parser.buffer.strip():
-                    # The reply stopped at the token limit in the middle of a
-                    # line: `click 640 300` cut to `click 640 3` is a valid
+                    # The reply stopped in the middle of a line, at the token
+                    # limit or for another reason (a content filter, a server
+                    # error): `click 640 300` cut to `click 640 3` is a valid
                     # command the model never meant. The finished lines ran.
                     cut = parser.buffer.strip()
                     parser.buffer = ""
-                    self.print(f"reply cut at the token limit: {cut[:80]!r} did not run")
-                    self._log("reply_cut", turn=turn, raw=cut)
+                    why = getattr(self.provider.timing, "cut_reason", "")
+                    where = f"early ({why})" if why else "at the token limit"
+                    self.print(f"reply cut {where}: {cut[:80]!r} did not run")
+                    self._log("reply_cut", turn=turn, raw=cut, **({"reason": why} if why else {}))
                     self.feedback.append(
-                        f"Your reply was cut off at the token limit, so its last line {cut[:80]!r} did not run. "
-                        "Resend that command, and keep replies shorter."
+                        f"Your reply was cut off {where}, so its last line {cut[:80]!r} did not run. "
+                        "Resend that command" + ("." if why else ", and keep replies shorter.")
                     )
                 else:
                     handle(parser.flush(), self.clock.now(), line_start)

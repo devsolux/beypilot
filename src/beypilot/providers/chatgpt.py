@@ -919,12 +919,15 @@ class ChatGPTProvider:
                     if t.get("status") == "failed":
                         err = t.get("error") or {}
                         raise ProviderError(codex_error("Codex turn failed", err, self.model))
+                    if t.get("status") == "interrupted":
+                        self.timing.finished("interrupted")
                     break
             if not sent_lines and "".join(text).strip():
                 # The model wrote its lines as chat text: the parser and the
                 # safety gate decide what they are, as for any text provider.
+                # A cut reply keeps its last line open, so it never runs.
                 self.timing.mark_token()
-                yield "".join(text).strip() + "\n"
+                yield "".join(text).lstrip() if self.timing.truncated else "".join(text).strip() + "\n"
         except TimeoutError as exc:
             raise ProviderError(f"the Codex turn took longer than {self.turn_timeout_s:.0f} s") from exc
         finally:

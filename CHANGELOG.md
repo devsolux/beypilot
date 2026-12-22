@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The license lists an earlier MIT copyright notice that has to stay with the code. It was missing.
 - The Mac app and the Linux AppImage carry the full license text as a file of their own, as the Windows installer already did.
 - `beypilot doctor --ping` could print an API key that ended in a line break. Spaces and line breaks around a key are now dropped.
+- A reply that a provider ends early (a content filter, a server error, an interrupted ChatGPT turn) no longer runs its half-written last line. OpenAI replies cut at the token limit keep their finished lines.
 - Text with Unicode line separators no longer breaks a model's reply, and two ChatGPT messages in one turn no longer run together.
 - `docs/install.sh` says when a download failed instead of reporting a wrong checksum.
 - The Windows installer and the Linux AppImage build in folders with a space in the path.

@@ -227,6 +227,21 @@ class AdapterTests(IsolatedAsyncioTestCase):
             with self.assertRaises(RuntimeError):
                 await anext(stream)
 
+    async def test_responses_at_the_token_limit_keeps_the_finished_lines(self):
+        def reply(reason, *texts):
+            events = [{"type": "response.output_text.delta", "delta": text} for text in texts]
+            events.append({"type": "response.incomplete", "response": {"incomplete_details": {"reason": reason}}})
+            return httpx.Response(200, text="".join(f"data: {json.dumps(e)}\n\n" for e in events))
+
+        provider = OpenAIResponses(api_key="test")
+        with mock_http(lambda _: reply("max_output_tokens", "click 1 2\nclick 6")):
+            self.assertEqual([s async for s in provider.stream([Message("user", "Hi")])], ["click 1 2\nclick 6"])
+        self.assertTrue(provider.timing.truncated)
+        # Nothing to run, or cut by a filter: still an error.
+        for answer in (reply("max_output_tokens"), reply("content_filter", "click 6")):
+            with mock_http(lambda _, answer=answer: answer), self.assertRaises(ProviderError):
+                [s async for s in OpenAIResponses(api_key="test").stream([Message("user", "Hi")])]
+
     async def test_realtime(self):
         async def audio():
             yield b"abcd"

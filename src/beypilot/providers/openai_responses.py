@@ -86,7 +86,11 @@ class OpenAIResponses:
                     if kind == "response.output_text.delta":
                         self.timing.mark_token()
                         yield event["delta"]
-                    elif kind == "response.completed":
+                    elif kind == "response.completed" or (self.timing.first_token_at and _at_token_limit(event)):
+                        # At the token limit the finished lines still run and
+                        # the model is asked for the rest, as with the other
+                        # providers. With no text at all it stays an error.
+                        self.timing.truncated = kind != "response.completed"
                         self.timing.mark_done()
                         usage = event["response"].get("usage") or {}
                         self.timing.input_tokens = usage.get("input_tokens")
@@ -103,6 +107,14 @@ class OpenAIResponses:
                     kind = response.headers.get("content-type", "").split(";")[0] or "no content type"
                     raise ProviderError(f"{host} sent no stream events (reply type {kind})")
                 raise ProviderError("Responses stream ended prematurely")
+
+
+def _at_token_limit(event) -> bool:
+    """A reply that ended because it reached max_output_tokens."""
+    if not isinstance(event, dict) or event.get("type") != "response.incomplete":
+        return False
+    details = (event.get("response") or {}).get("incomplete_details")
+    return isinstance(details, dict) and details.get("reason") == "max_output_tokens"
 
 
 def _event_reason(event: dict) -> str:
