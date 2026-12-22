@@ -328,6 +328,7 @@ public final class ClientSession {
         appObservers.removeAll()
         capturing = true  // no more retries
         capturer?.stop()
+        voice.stop()
         // Electron apps and browsers asked for their accessibility tree go
         // back as they were: here, not on a capture restart inside the session.
         if capturer != nil { SecureFieldMask.restoreManualAccessibility() }
@@ -642,7 +643,7 @@ public final class ClientSession {
 
     public func stopLive() {
         send(EventType.liveStop, [String: String]())
-        voice.flush()
+        voice.stop()
     }
 
     func answerAX(_ q: AXQuery) {

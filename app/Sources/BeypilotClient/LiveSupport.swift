@@ -198,13 +198,14 @@ extension String {
 
 /// Plays the live agent's voice (PCM16 24 kHz mono chunks) as it streams in.
 public final class VoicePlayer {
-    let engine = AVAudioEngine()
+    let engine: AVAudioEngine
     let node = AVAudioPlayerNode()
     let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 24_000, channels: 1, interleaved: false)!
     var started = false
     public var onLevel: ((Double) -> Void)?
 
-    public init() {}
+    /// `engine`: tests render without a sound device.
+    public init(engine: AVAudioEngine = AVAudioEngine()) { self.engine = engine }
 
     public func play(_ pcm: Data) {
         let n = pcm.count / 2
@@ -215,21 +216,33 @@ public final class VoicePlayer {
         let dst = buf.floatChannelData![0]
         for i in 0..<n { dst[i] = Float(Int16(littleEndian: samples[i])) / 32768 }
         onLevel?(AudioLevel.level(samples))
-        if !started {
+        guard running() else { return }
+        node.scheduleBuffer(buf)
+    }
+
+    /// The engine runs, started if need be. macOS stops it by itself when the
+    /// sound output changes (headphones, another sample rate): started again
+    /// on the new output, or the voice would stay silent from then on.
+    private func running() -> Bool {
+        if started, engine.isRunning { return true }
+        if node.engine == nil {
             engine.attach(node)
             engine.connect(node, to: engine.mainMixerNode, format: format)
-            do { try engine.start() } catch { return }
-            node.play()
-            started = true
+        } else {
+            engine.connect(engine.mainMixerNode, to: engine.outputNode, format: nil)  // the new output's format
+            node.stop()  // else it plays on in the stopped engine's time and stays silent
         }
-        node.scheduleBuffer(buf)
+        do { try engine.start() } catch { return false }
+        node.play()
+        started = true
+        return true
     }
 
     /// Barge-in: drop whatever is still queued.
     public func flush() {
         guard started else { return }
         node.stop()
-        node.play()
+        if engine.isRunning { node.play() }  // else the next chunk starts both
     }
 
     public func stop() {
