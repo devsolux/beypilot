@@ -69,6 +69,28 @@ import Testing
         #expect(!out.ok && out.error?.hasPrefix("bad_command") == true)
     }
 
+    /// A button that opens a dialog often answers its press only once the
+    /// dialog closes (`cannotComplete`). The press ran, so it is reported as
+    /// sent: the nil that lets a second click or Return follow is only for
+    /// an app that refused.
+    @Test func anUnansweredPressCountsAsSentAndIsNeverRepeated() throws {
+        #expect(AXNode.ActionResult(.success) == .done && AXNode.ActionResult(.cannotComplete) == .unanswered)
+        for e in [AXError.failure, .actionUnsupported, .invalidUIElement, .apiDisabled, .notImplemented, .illegalArgument] {
+            #expect(AXNode.ActionResult(e) == .refused)
+        }
+        let executor = Executor(mode: .background)
+        for via in ["ax-press", "ax-confirm"] {
+            var performed = 0
+            let sent = try #require(executor.axAction({ performed += 1; return .unanswered }, via: via,
+                                                      summary: { Issue.record("reads the app that hangs"); return [:] }, planned: []))
+            #expect(sent.ok && sent.via == via && sent.postedAt != nil && sent.observed["detail"] != nil && performed == 1)
+            let done = try #require(executor.axAction({ .done }, via: via, summary: { ["role": "AXButton"] }, planned: []))
+            #expect(done.ok && done.observed["role"] == "AXButton")
+            #expect(executor.axAction({ .refused }, via: via, summary: { [:] }, planned: []) == nil)
+        }
+        #expect(executor.postedCount == 0)
+    }
+
     @Test func driveTypeIntoElementNeverSendsKeysToAnotherApp() {
         // A field that takes AX focus but rejects AX text (web views, Electron),
         // while another app (pid 999) stays frontmost: no key event may be posted.

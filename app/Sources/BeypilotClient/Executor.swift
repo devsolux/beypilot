@@ -496,6 +496,22 @@ public final class Executor {
         return ExecOutcome(ok: true, via: planned.isEmpty ? "noop" : "pid-events", postedAt: t, observed: observed, planned: planned, cursor: cursor)
     }
 
+    /// One AX action. Nil only when nothing happened, so the caller may send
+    /// events instead. An app that did not answer may have acted: sending the
+    /// click or Return as well could do it twice, so it counts as sent (the
+    /// next frame shows what came of it).
+    func axAction(_ perform: () -> AXNode.ActionResult, via: String, summary: () -> [String: String],
+                  planned: [OSEvent], cursor: CGPoint? = nil) -> ExecOutcome? {
+        let t = clock.now()
+        let observed: [String: String]
+        switch perform() {
+        case .refused: return nil
+        case .done: observed = summary()
+        case .unanswered: observed = ["detail": "sent once; the app has not answered yet"]  // reading more would wait again
+        }
+        return ExecOutcome(ok: true, via: via, postedAt: t, observed: observed, planned: planned, cursor: cursor)
+    }
+
     /// Press a button-like element, or focus a text element.
     func axClick(_ hit: AXNode, planned: [OSEvent], cursor: CGPoint) -> ExecOutcome? {
         var node: AXNode? = hit
@@ -510,9 +526,7 @@ public final class Executor {
                 return ExecOutcome(ok: true, via: "ax-focus", postedAt: t, observed: obs, planned: planned, cursor: cursor)
             }
             if AXNode.pressRoles.contains(n.role), n.actions.contains(kAXPressAction) {
-                let t = clock.now()
-                guard n.perform(kAXPressAction) else { return nil }
-                return ExecOutcome(ok: true, via: "ax-press", postedAt: t, observed: n.summary, planned: planned, cursor: cursor)
+                return axAction({ n.perform(kAXPressAction) }, via: "ax-press", summary: { n.summary }, planned: planned, cursor: cursor)
             }
             node = n.parent
         }
@@ -702,9 +716,7 @@ public final class Executor {
         default: return nil
         }
         guard f.actions.contains(action) else { return nil }
-        let t = clock.now()
-        guard f.perform(action) else { return nil }
-        return ExecOutcome(ok: true, via: "ax-confirm", postedAt: t, observed: f.summary, planned: planned)
+        return axAction({ f.perform(action) }, via: "ax-confirm", summary: { f.summary }, planned: planned)
     }
 
     // MARK: - open "name"
@@ -972,8 +984,10 @@ public final class Executor {
         case .pressElement:
             if node.isText {
                 if focus() { return ExecOutcome(ok: true, via: "ax-focus", postedAt: t, observed: node.summary, cursor: center) }
-            } else if node.actions.contains(kAXPressAction), node.perform(kAXPressAction) {
-                return ExecOutcome(ok: true, via: "ax-press", postedAt: t, observed: node.summary, cursor: center)
+            } else if node.actions.contains(kAXPressAction),
+                      let out = axAction({ node.perform(kAXPressAction) }, via: "ax-press", summary: { node.summary },
+                                         planned: [], cursor: center) {
+                return out
             }
             return atCenter(.click(x: 0, y: 0, button: .left, count: 1))
         case .focusElement:

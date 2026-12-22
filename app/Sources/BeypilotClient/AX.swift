@@ -96,9 +96,25 @@ public struct AXNode: CustomStringConvertible {
         return AXUIElementIsAttributeSettable(element, name as CFString, &settable) == .success && settable.boolValue
     }
 
-    @discardableResult
-    public func perform(_ action: String) -> Bool {
-        AXUIElementPerformAction(element, action as CFString) == .success
+    /// What came of an AX action.
+    public enum ActionResult: Equatable, Sendable {
+        case done
+        /// The app did not answer in time. It may still have acted, or act
+        /// once it catches up: a button that opens a dialog often answers late.
+        case unanswered
+        case refused  // nothing happened
+
+        init(_ e: AXError) {
+            switch e {
+            case .success: self = .done
+            case .cannotComplete: self = .unanswered
+            default: self = .refused
+            }
+        }
+    }
+
+    public func perform(_ action: String) -> ActionResult {
+        ActionResult(AXUIElementPerformAction(element, action as CFString))
     }
 
     @discardableResult
