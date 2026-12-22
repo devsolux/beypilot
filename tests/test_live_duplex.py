@@ -601,3 +601,36 @@ def test_gemini_live_1_keeps_the_servers_own_interrupts():
     live1, _ = backend(sock, model="gemini-live-1")
     duplex, _ = backend(FakeSocket())
     assert duplex.full_duplex is True and live1.full_duplex is False
+
+
+def test_a_socket_that_closes_under_a_send_does_not_end_the_microphone():
+    """Live reconnects by itself. The task that sends the microphone died with
+    the old socket, so Live showed as on and heard nothing."""
+    from websockets.exceptions import ConnectionClosed
+    from websockets.frames import Close
+
+    from beypilot.live.agent import LiveAgent
+
+    async def run():
+        s = Session(Config(provider="fake:scripted", decider="local", grounder=""), ws=AsyncMock())
+        backend = FakeLiveBackend()
+        heard = []
+
+        async def send_audio(pcm, rate):
+            if not heard:
+                heard.append("lost")
+                raise ConnectionClosed(Close(1001, "session duration limit"), None)
+            heard.append(pcm)
+
+        backend.send_audio = send_audio
+        agent = LiveAgent(s, backend, None, None)
+        pump = asyncio.create_task(agent._audio())
+        for chunk in (b"\x01\x02" * 960, b"\x03\x04" * 960):
+            agent.feed_audio(chunk)
+        async with asyncio.timeout(3):
+            while len(heard) < 2:
+                await asyncio.sleep(0.01)
+        assert not pump.done() and "send dropped: ConnectionClosed" in agent.metrics.errors
+        pump.cancel()
+
+    asyncio.run(run())

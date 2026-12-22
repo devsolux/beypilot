@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Safety: buttons that send, delete, pay or sign in are recognized offline in Turkish, Italian, Dutch, Polish and Ukrainian too, and so is a spoken stop.
 - A reply that a provider ends early (a content filter, a server error, an interrupted ChatGPT turn) no longer runs its half-written last line. OpenAI replies cut at the token limit keep their finished lines.
 - Text with Unicode line separators no longer breaks a model's reply, and two ChatGPT messages in one turn no longer run together.
+- Live: the microphone keeps working after Live reconnects.
 - `docs/install.sh` says when a download failed instead of reporting a wrong checksum.
 - The Windows installer and the Linux AppImage build in folders with a space in the path.
 

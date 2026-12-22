@@ -24,11 +24,13 @@ from io import BytesIO
 from typing import Any
 
 from PIL import Image, ImageChops
+from websockets.exceptions import ConnectionClosed
 
 from .. import draw
 from ..audio.utterance import is_stop
 from ..commands import POINTER, VERB_ALIASES, Command, Rejected, parse_line
 from ..decide.base import Question
+from ..providers.base import ProviderError
 from ..types import Frame, ToolSpec
 from .base import PER_MINUTE, LiveBackend, LiveEvent, Usage
 from .resolve import Found, Resolver
@@ -361,7 +363,18 @@ class LiveAgent:
             self.metrics.audio_s += len(pcm) / 2 / 24000
             if voiced(pcm):
                 self.last_voice_t = self.s.clock.now()
-            await self.backend.send_audio(pcm, 24000)
+            try:
+                await self.backend.send_audio(pcm, 24000)
+            except (ConnectionClosed, ProviderError) as exc:
+                self.dropped(exc)
+
+    def dropped(self, exc: Exception) -> None:
+        """The server closed the socket under a send. The event loop reconnects
+        (or ends Live): only this chunk or frame is lost. Without this the
+        microphone stayed dead after a reconnect while Live still showed as on."""
+        note = f"send dropped: {type(exc).__name__}"
+        if note not in self.metrics.errors[-1:]:
+            self.metrics.errors.append(note)
 
     def frame_gap(self) -> float:
         """Seconds between frames right now (see __init__)."""
@@ -394,7 +407,10 @@ class LiveAgent:
                 # never resend it as if it were the screen now.
                 held = getattr(self.s, "frames_held", None) is not None or (f is not None and self.frame_held(f))
                 if f is not None and prev is not None and idle > self.keepalive_s and not held:
-                    await self.backend.send_frame(f)  # keeps the 120 s idle timer away
+                    try:
+                        await self.backend.send_frame(f)  # keeps the 120 s idle timer away
+                    except (ConnectionClosed, ProviderError) as exc:
+                        self.dropped(exc)
                 continue
             # Wait out the gap, but wake early when the user starts talking.
             while (wait := self.frame_gap() - (time.monotonic() - last_sent)) > 0:
@@ -417,7 +433,12 @@ class LiveAgent:
             if self.backend.prefers_crops and prev is not None and frac < self.crop_below:
                 send, note = self._crop(f, img, box)
                 self.metrics.crops_sent += 1
-            if await self.backend.send_frame(send, note):
+            try:
+                sent = await self.backend.send_frame(send, note)
+            except (ConnectionClosed, ProviderError) as exc:
+                self.dropped(exc)
+                continue  # `prev` stays: the next frame carries this change too
+            if sent:
                 self.metrics.frames_sent += 1
                 last_sent = time.monotonic()
                 prev = img
