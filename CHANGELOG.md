@@ -43,6 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Text with Unicode line separators no longer breaks a model's reply, and two ChatGPT messages in one turn no longer run together.
 - Live: the microphone keeps working after Live reconnects.
 - `docs/install.sh` says when a download failed instead of reporting a wrong checksum.
+- Mac: Live's voice comes back after you switch headphones or speakers, and "Let the model see Beypilot" applies to the open session.
 - Mac: a brain address on `ws://[::1]` works with "Start the brain automatically". Push to talk with the Mac's own speech recognition gives up after a minute without an answer, and an update check no longer loses its result.
 - The Windows installer and the Linux AppImage build in folders with a space in the path.
 

@@ -190,7 +190,13 @@ final class AppState: ObservableObject {
     @Published var showBuddy: Bool { didSet { defaults.set(showBuddy, forKey: "showBuddy"); overlay.model.visible = showBuddy } }
     @Published var followCursor: Bool { didSet { defaults.set(followCursor, forKey: "followCursor"); overlay.model.followPointer = followCursor } }
     @Published var speed: Double { didSet { defaults.set(speed, forKey: "speed") } }
-    @Published var letModelSeeBeypilot: Bool { didSet { defaults.set(letModelSeeBeypilot, forKey: "seeBeypilot") } }
+    @Published var letModelSeeBeypilot: Bool {
+        didSet {
+            defaults.set(letModelSeeBeypilot, forKey: "seeBeypilot")
+            overlay.setVisibleToCapture(letModelSeeBeypilot)  // hidden at once, before the new session
+            captureChanged(oldValue != letModelSeeBeypilot)
+        }
+    }
     /// Drawings (Settings > General): the model may draw on screen, sees its
     /// own drawings in the frames (on by default, so it can check them), and
     /// the companion glides at this speed.
