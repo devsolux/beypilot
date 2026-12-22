@@ -386,6 +386,51 @@ import Testing
         #expect(ex.held.isEmpty)
     }
 
+    /// Private mode with no app picked used to count as "not private": the
+    /// brain heard which app was in front, could read its controls, and its
+    /// clicks, keys and `open` ran anywhere.
+    @Test @MainActor func privateModeWithNoAppPickedSharesAndTouchesNothing() async throws {
+        var config = SessionConfig()
+        config.captureMode = .app
+        config.mode = .drive
+        config.driveConsent = true
+        #expect(config.isPrivate && config.sharesNothing)
+        let poster = RecordingPoster()
+        let s = ClientSession(config: config, poster: poster)
+        #expect(s.executor.restrictClicksToTarget)
+        s.executor.performOpen = { _, _ in Issue.record("opened an app"); return nil }
+        var sent: [Envelope] = []
+        s.connection.sentTap = { sent.append($0) }
+        var done: [ExecOutcome] = []
+        s.events.commandDone = { done.append($1) }
+        let map = Mapping(shotW: 640, shotH: 400, display: DisplayGeometry(id: 1, x: 0, y: 0, widthPt: 640, heightPt: 400, scale: 1))
+        s.latest = map  // even with a frame to click in
+        for line in ["click 10 10", "move 10 10", "type \"x\"", "press return", "open \"Finder\"", "inspect 10 10 20 20", "press #1"] {
+            s.queue = [WireCommand(cmdID: line, line: line, frameSeq: nil, mode: "drive")]
+            s.pump()
+            #expect(done.last?.error?.hasPrefix("off_target_app") == true, "\(line)")
+        }
+        #expect(done.count == 7 && poster.log.isEmpty)
+        // The state names no app and carries no focused control.
+        s.publishState(force: true)
+        let state = try #require(sent.last { $0.type == EventType.clientState }).data
+        #expect(state["frontmost_app"]?.string == nil && state["frontmost_bundle"]?.string == nil)
+        #expect(!s.readingFocus && s.lastFocus == nil)
+        // An AX query is answered with nothing, whatever app it names.
+        var answered: Int?
+        s.events.axQuery = { _, n, _ in answered = n }
+        s.answerAX(AXQuery(query_id: "q", app: "com.apple.finder"))
+        for _ in 0..<200 where answered == nil { try await Task.sleep(nanoseconds: 10_000_000) }
+        let answer = try #require(sent.last { $0.type == EventType.axResult }).data
+        #expect(answered == 0 && answer["app"]?.string == nil)
+        // Dry-run still shows what would happen, and posts nothing.
+        s.queue = [WireCommand(cmdID: "dry", line: "press a", frameSeq: nil, mode: "dry-run")]
+        s.pump()
+        for _ in 0..<200 where done.count == 7 { try await Task.sleep(nanoseconds: 10_000_000) }
+        #expect(done.last?.ok == true && poster.log.isEmpty)
+        s.close()
+    }
+
     /// New defaults: Background (acting), the whole screen, confirmations on.
     @Test func sessionDefaultsAreBackgroundScreenAndConfirm() {
         let c = SessionConfig()

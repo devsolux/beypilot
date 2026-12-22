@@ -24,9 +24,12 @@ public struct SessionConfig {
     /// picks this shorter one. 10 matches the old hard cap.
     public var confirmCountdown: Double = 10
     public var capture = CaptureOptions()
-    /// Private mode with a target app: frames, element tables, AX answers and
-    /// the reported frontmost app stay limited to that app.
-    public var isPrivate: Bool { captureMode.guardsFrames(targetApp: targetApp) }
+    /// Private mode: frames, element tables, AX answers and the reported
+    /// frontmost app stay limited to the target app.
+    public var isPrivate: Bool { captureMode.guardsFrames }
+    /// Private mode with no app picked yet: nothing on this Mac may be read
+    /// or touched, not even the app in front.
+    var sharesNothing: Bool { isPrivate && targetApp == nil }
     public var captureEnabled = true
     /// Without an overlay (beypilot-client), confirmations are answered by this policy.
     public var autoConfirm: Bool? = nil
@@ -206,13 +209,14 @@ public final class ClientSession {
         return (win, owner.map { SecureFields.rects(pid: $0) } ?? [])
     }
 
-    public init(config: SessionConfig, overlay: OverlayController? = nil) {
+    /// `poster`: tests record input instead of posting it.
+    public init(config: SessionConfig, overlay: OverlayController? = nil, poster: EventPoster? = nil) {
         self.config = config
         confirmCountdown = config.confirmCountdown
         speakLive = config.speakLive
         self.overlay = overlay
-        executor = Executor(mode: config.mode, targetApp: config.targetApp, clock: clock)
-        executor.restrictClicksToTarget = config.captureMode.restrictsClicks(targetApp: config.targetApp)
+        executor = Executor(mode: config.mode, targetApp: config.targetApp, poster: poster, clock: clock)
+        executor.restrictClicksToTarget = config.captureMode.restrictsClicks
         simulation.targetApp = config.targetApp  // element commands check the target even in dry-run
         connection = BrainConnection(url: config.brainURL)
         history = FrameHistory(staleMs: config.staleMs)
@@ -470,7 +474,7 @@ public final class ClientSession {
     /// session started, or the user switches Space, try capture again. Each
     /// start() binds to the new process instance (pid + start time) from scratch.
     func watchTargetApp() {
-        guard config.isPrivate, appObservers.isEmpty else { return }
+        guard config.isPrivate, !config.sharesNothing, appObservers.isEmpty else { return }
         let ws = NSWorkspace.shared.notificationCenter
         let retry: (Notification) -> Void = { [weak self] _ in
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
@@ -652,10 +656,11 @@ public final class ClientSession {
         // `app` is ignored.
         let target = config.targetApp ?? q.app
         let bound = config.isPrivate ? capturer?.bound : nil
+        let none = config.sharesNothing
         let mapping = latest
         let t0 = Date()
         axWork.async { [weak self] in
-            let app = AXSearch.app(target: target, bound: bound)
+            let app = none ? nil : AXSearch.app(target: target, bound: bound)
             let (name, els) = AXSearch.elements(of: app, mapping: mapping)
             let wins = AXSearch.windowRects(of: app, mapping: mapping)
             DispatchQueue.main.async {
@@ -849,7 +854,7 @@ public final class ClientSession {
         // Each read carries the last command that had run when it started
         // (`after_cmd`): the brain discards a read that a later focus-moving
         // command may have made stale, however late the read arrives.
-        if AXPermission.trusted, !readingFocus {
+        if !config.sharesNothing, AXPermission.trusted, !readingFocus {
             readingFocus = true
             let app = AXSearch.app(target: config.targetApp, bound: capturer?.bound)
             let after = lastRanCmd
@@ -1229,6 +1234,12 @@ public final class ClientSession {
             var reason = "unparsed"
             if case .rejected(let r)? = parsed?.result { reason = r }
             finish(cmd, ExecOutcome(ok: false, error: "bad_command: \(reason)", via: "none"))
+            return
+        }
+        // Private mode with no app picked: a click, a key or `open` would
+        // reach whatever is in front, and inspect would read it.
+        if config.sharesNothing, backend !== simulation, !command.isGuideSafe || command.verb == "inspect" {
+            finish(cmd, ExecOutcome(ok: false, error: "off_target_app: Private mode needs an app to share", via: "none"))
             return
         }
         if command.element != nil {

@@ -19,12 +19,13 @@ public enum CaptureMode: String, Codable, CaseIterable, Sendable {
     }
 
     /// Frames are masked to the target's windows, cropped, and bound to its
-    /// process instance (Private mode only).
-    public func guardsFrames(targetApp: String?) -> Bool { self == .app && targetApp != nil }
+    /// process instance (Private mode only). Private mode with no app picked
+    /// is still Private mode: it shares nothing.
+    public var guardsFrames: Bool { self == .app }
 
     /// Drive mode refuses clicks that would land on another app's window
     /// (Private mode only; on the whole screen the agent may act anywhere).
-    public func restrictsClicks(targetApp: String?) -> Bool { self == .app && targetApp != nil }
+    public var restrictsClicks: Bool { self == .app }
 }
 
 /// What the screen capturer may show the brain. Pure, so the privacy rule is

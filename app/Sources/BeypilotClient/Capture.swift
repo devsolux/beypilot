@@ -47,8 +47,8 @@ public struct CaptureOptions: Sendable {
     /// The app input is aimed at (name, bundle id or pid). In `app` mode
     /// only its windows are captured, at their screen positions.
     public var targetApp: String?
-    /// Private mode with a target app: mask, crop and bind to its process.
-    public var guardsFrames: Bool { mode.guardsFrames(targetApp: targetApp) }
+    /// Private mode: mask, crop and bind to the target app's process.
+    public var guardsFrames: Bool { mode.guardsFrames }
     /// How long a just-launched target app gets to appear on screen.
     public var targetWait: Double = 5
     /// With a target app, crop frames to the bounding box of its windows

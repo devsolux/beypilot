@@ -175,7 +175,7 @@ Every proposed action passes a safety check on your computer. Models can still m
 
 The Mac app names the services that receive your data before it shares your screen. Check the menu bar to see where data goes during a task. On Windows and Linux, the terminal lists the services and asks for consent before the first real screen image. It remembers your choice and asks again for a new recipient.
 
-**Whole screen** includes every visible window on the display in use. **Private mode** limits capture to the selected app. On Mac, Beypilot blacks out the rest of the display and stops sharing if the app is unavailable. The selected app’s contents can still go to an online service.
+**Whole screen** includes every visible window on the display in use. **Private mode** limits capture to the selected app. On Mac, Beypilot blacks out the rest of the display and stops sharing if the app is unavailable. With no app picked, it shares nothing. The selected app’s contents can still go to an online service.
 
 | Feature | What the service can receive |
 | --- | --- |

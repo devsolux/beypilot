@@ -8,15 +8,12 @@ import Testing
         #expect(CaptureSource.choose(mode: .screen, targetApp: nil, appCapturable: false) == .display)
         #expect(CaptureSource.choose(mode: .screen, targetApp: "FixtureApp", appCapturable: true) == .display)
         #expect(CaptureSource.choose(mode: .screen, targetApp: "FixtureApp", appCapturable: false) == .display)
-        #expect(!CaptureMode.screen.guardsFrames(targetApp: "FixtureApp"))
-        #expect(!CaptureMode.screen.restrictsClicks(targetApp: "FixtureApp"))
+        #expect(!CaptureMode.screen.guardsFrames && !CaptureMode.screen.restrictsClicks)
     }
 
     // Private mode (app): only the target's windows, fail-closed.
     @Test func capturableTargetAppIsCapturedAlone() {
         #expect(CaptureSource.choose(mode: .app, targetApp: "FixtureApp", appCapturable: true) == .targetApp)
-        #expect(CaptureMode.app.guardsFrames(targetApp: "FixtureApp"))
-        #expect(CaptureMode.app.restrictsClicks(targetApp: "FixtureApp"))
     }
 
     /// The privacy rule: in Private mode a target app that cannot be
@@ -25,7 +22,8 @@ import Testing
         #expect(CaptureSource.choose(mode: .app, targetApp: "FixtureApp", appCapturable: false) == .refuse)
         #expect(CaptureSource.choose(mode: .app, targetApp: nil, appCapturable: false) == .refuse)
         #expect(CaptureSource.choose(mode: .app, targetApp: nil, appCapturable: true) == .refuse)
-        #expect(!CaptureMode.app.guardsFrames(targetApp: nil))
+        // With no app picked it is still Private mode, not the whole screen.
+        #expect(CaptureMode.app.guardsFrames && CaptureMode.app.restrictsClicks)
     }
 
     /// beypilot-client connect: --capture wins; --target-app alone keeps Private mode so
