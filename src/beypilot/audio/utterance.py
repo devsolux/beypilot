@@ -94,6 +94,44 @@ _STOP_WORDS = {
     "abbrechen",
     "aufhören",
     "hör auf",
+    # Turkish
+    "dur",
+    "durdur",
+    "dur artık",
+    "yeter",
+    "iptal",
+    "iptal et",
+    "vazgeç",
+    # Italian ("basta" is above)
+    "ferma",
+    "fermati",
+    "fermo",
+    "smettila",
+    "interrompi",
+    "annulla",
+    # Dutch
+    "stoppen",
+    "ophouden",
+    "hou op",
+    "annuleer",
+    "annuleren",
+    # Polish
+    "stój",
+    "przestań",
+    "zatrzymaj",
+    "zatrzymaj się",
+    "wystarczy",
+    "dość",
+    "anuluj",
+    # Ukrainian
+    "стій",
+    "зупинись",
+    "зупинися",
+    "зупини",
+    "припини",
+    "досить",
+    "скасуй",
+    "скасувати",
     # Arabic (with and without the article and hamza forms)
     "توقف",
     "وقف",
@@ -127,7 +165,9 @@ _STOP_WORDS = {
     "отмена",
 }
 _STOP_WORDS = {_norm(w) for w in _STOP_WORDS}
-_POLITE = r"hey|ok|okay|please|beypilot|s'il te plait|por favor|bitte|من فضلك"
+_POLITE = (
+    r"hey|ok|okay|please|beypilot|s'il te plait|por favor|bitte|lutfen|per favore|alsjeblieft|prosze|будь ласка|من فضلك"
+)
 _LEAD = re.compile(rf"^(?:(?:{_POLITE})\s+)+")
 _TRAIL = re.compile(rf"(?:\s+(?:{_POLITE}))+$")
 

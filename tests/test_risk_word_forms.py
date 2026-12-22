@@ -131,6 +131,30 @@ FORMS = [
     "削除しました",  # ja
     "보냈습니다",
     "삭제하기",  # ko
+    "GÖNDER",
+    "Sil",
+    "SİL",
+    "SATIN AL",
+    "Şimdi öde",
+    "Giriş yap",
+    "Aboneliği iptal et",  # tr
+    "Invia",
+    "Elimina",
+    "Acquista",
+    "Paga ora",
+    "Accedi",  # it
+    "Verzenden",
+    "Verwijderen",
+    "Betalen",
+    "Inloggen",  # nl
+    "Wyślij",
+    "Usuń",
+    "Zapłać",
+    "Zaloguj się",  # pl
+    "Надіслати",
+    "Видалити",
+    "Оплатити",
+    "Увійти",  # uk
 ]
 
 
@@ -171,6 +195,16 @@ def test_word_forms_trigger_the_name_floor(name):
         "Transference",
         "Deleted Items",
         "Paid",
+        "Silgi",
+        "Ödev",
+        "Kaydet",  # tr: eraser, homework, save
+        "premi invio",
+        "Salva",  # it: press Return, save
+        "Opslaan",
+        "Zapisz",
+        "Зберегти",  # nl, pl, uk: save
+        "Silent mode",
+        "Silicon",
     ],
 )
 def test_longer_words_and_states_do_not_match(text):

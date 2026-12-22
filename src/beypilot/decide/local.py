@@ -39,6 +39,7 @@ RISKY = re.compile(
 BACKS_OUT = re.compile(
     r"^(cancel|no|not now|don['’]?t\b.*|keep\b.*|close|back|dismiss|never mind|"
     r"cancelar|cerrar|no|annuler|fermer|non|abbrechen|schließen|nein|fechar|não|"
+    r"iptal|vazgeç|hayır|kapat|annulla|chiudi|annuleren|annuleer|nee|sluiten|anuluj|nie|zamknij|скасувати|закрити|ні|"
     r"отмена|отменить|закрыть|нет|إلغاء|الغاء|إغلاق|اغلاق|لا|रद्द करें|रद्द|बंद करें|नहीं|"
     r"取消|关闭|關閉|否|キャンセル|閉じる|いいえ|취소|닫기|아니요|아니오)$",
     re.I,
@@ -51,9 +52,10 @@ IMPERATIVE = re.compile(
 )
 
 
-# The same two lists in the languages the docs cover (es, fr, de, pt, ru with
+# The same two lists in the other languages the app offers (language.py), so a
+# button asks in each of them: tr, es, fr, de, it, pt, nl, pl, ru and uk with
 # word boundaries; ar, hi, zh, ja, ko as plain substrings, since their words
-# are not split by \b). More risk words only ever ask for more confirmations.
+# are not split by \b. More risk words only ever ask for more confirmations.
 _RISKY_WORDS = (
     "envía|enviar|envia|manda|mandar|borra|borrar|elimina|eliminar|compra|comprar|paga|pagar|publica|publicar|"
     "transfiere|transferir|suprimir|pago|contraseña|iniciar sesión|darse de baja|darme de baja|"
@@ -75,7 +77,32 @@ _RISKY_WORDS = (
     "отправь|отправить|удали|удалить|купи|купить|оплати|оплатить|опубликуй|опубликовать|переведи|перевести|"
     "отправка|удаление|стереть|оплата|пароль|войти|вход|отписаться|заказать|оформить заказ|"
     "отправки|отправляю|отправлять|отправляет|отправьте|удаления|удаляю|удалять|удаляет|удалите|оплаты|"
-    "оплачиваю|оплатите|покупка|покупки|купите|пароли|пароля|паролем|войдите|отпишитесь|отписка"  # ru
+    "оплачиваю|оплатите|покупка|покупки|купите|пароли|пароля|паролем|войдите|отпишитесь|отписка|"  # ru
+    # Turkish adds its endings to the word, and an upper-case I folds to i, not
+    # ı ("SATIN AL" becomes "satin al").
+    r"g[öo]nder\w*|sil(?:in|me|mek|iyor|iniyor|inecek|ecek|inmesi|inmesini)?|kald[ıi]r\w*|sat[ıi]n al\w*|"
+    r"sipari[şs](?:i)? (?:ver|onayla|tamamla)\w*|öde(?:me\w*|yin\w*|yecek\w*|n\w*|r)?|havale\w*|"
+    r"para (?:yolla|aktar)\w*|yay[ıi](?:nla|mla)\w*|parola\w*|[şs]ifre\w*|giri[şs] yap\w*|oturum a[çc]\w*|"
+    r"abonelikten \w+|(?:abonelik|aboneli[ğg]|[üu]yelik|[üu]yeli[ğg])\w* (?:iptal|sonland[ıi]r)\w*|"
+    r"çöp(?:ü| kutusunu| sepetini) bo[şs]alt\w*|kal[ıi]c[ıi] olarak|"  # tr
+    # Not "invio": in Italian it is also the Return key ("premi invio").
+    "invia|inviare|inviando|inviato|inviate|inoltra|inoltrare|spedisci|spedire|mandare|eliminare|eliminazione|"
+    "cancella|cancellare|cancellazione|cancellando|rimuovi|rimuovere|rimozione|disinstalla|disinstallare|"
+    "svuota (?:il )?cestino|svuotare (?:il )?cestino|acquista|acquistare|acquisto|acquisti|comprare|"
+    "ordina ora|ordina adesso|effettua (?:l['’])?ordine|conferma (?:l['’])?ordine|pagare|pagamenti|bonifico|"
+    "trasferisci|trasferire|pubblica|pubblicare|pubblicazione|accedi|accedere|effettua (?:l['’])?accesso|"
+    "disiscriviti|disiscriversi|disdici|disdire|annulla (?:l['’])?(?:abbonamento|iscrizione|ordine)|"  # it
+    "verzend|verzenden|verzonden|verstuur|versturen|stuur|sturen|doorsturen|verwijder|verwijderen|verwijdert|wis|"
+    "wissen|deïnstalleren|koop|kopen|bestel|bestellen|betaal|betalen|betaling|betalingen|afrekenen|"
+    "bestelling plaatsen|plaats bestelling|overmaken|overschrijven|publiceer|publiceren|plaatsen|wachtwoord|"
+    "wachtwoorden|inloggen|aanmelden|uitschrijven|afmelden|abonnement (?:opzeggen|annuleren)|prullenbak legen|"  # nl
+    "wyślij|wysłać|wysyłam|wysyłanie|prześlij|przesłać|usuń|usunąć|usuwanie|usunięcie|skasuj|skasować|wymaż|"
+    "odinstaluj|opróżnij kosz|kup|kupić|kupuję|zakup|zapłać|zapłacić|płacę|płatność|płatności|opłać|opłacić|zamów|"
+    "zamawiam|złóż zamówienie|przelej|przelew|opublikuj|opublikować|hasło|hasła|haseł|zaloguj|zalogować|logowanie|"
+    "wypisz się|(?:anuluj|zrezygnuj z) subskrypcj[ęi]|"  # pl
+    "надішли|надіслати|надсилання|відправ|відправити|відправлення|видали|видалити|видалення|вилучити|стерти|"
+    "очистити кошик|купити|придбати|сплати|сплатити|оплатити|переказати|переказ|опублікуй|опублікувати|увійти|вхід|"
+    "замовити|оформити замовлення|відписатися|скасувати підписку"  # uk
 )
 RISKY_I18N = re.compile(rf"\b({_RISKY_WORDS})\b", re.I)
 RISKY_I18N_PLAIN = re.compile(
@@ -96,7 +123,12 @@ _IMPERATIVE_WORDS = (
     "ouvre|ouvrir|cherche|écris|montre|va sur|ferme|trouve|s'il te plaît|s'il vous plaît|"  # fr
     "öffne|öffnen|suche|klick|klicke|tippe|schreib|schreibe|zeig|zeige|geh zu|schließe|finde|bitte|"  # de
     "abra|pesquise|busque|digite|escreva|mostre|vá para|feche|encontre|"  # pt
-    "открой|найди|нажми|напиши|введи|покажи|перейди|закрой|пожалуйста"  # ru
+    "открой|найди|нажми|напиши|введи|покажи|перейди|закрой|пожалуйста|"  # ru
+    "aç|ara|bul|tıkla|yaz|göster|kapat|git|kaydır|oynat|lütfen|"  # tr
+    "apri|aprire|cerca|cercare|clicca|premi|scrivi|mostra|mostrami|vai|chiudi|trova|scorri|per favore|"  # it
+    "zoek|klik|typ|schrijf|toon|laat zien|ga naar|sluit|vind|alsjeblieft|"  # nl
+    "otwórz|szukaj|wyszukaj|kliknij|wpisz|napisz|pokaż|przejdź|zamknij|znajdź|przewiń|proszę|"  # pl
+    "відкрий|знайди|натисни|введи|покажи|перейди|закрий|будь ласка"  # uk
 )
 IMPERATIVE_I18N = re.compile(rf"\b({_IMPERATIVE_WORDS})\b", re.I)
 IMPERATIVE_I18N_PLAIN = re.compile(

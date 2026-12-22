@@ -103,6 +103,14 @@ def test_noise_tags_are_not_a_request():
         "멈춰",
         "Стоп!",
         "रुको",
+        "Dur.",
+        "Durdur!",
+        "lütfen dur",
+        "Fermati!",
+        "per favore fermati",
+        "Stoppen",
+        "Przestań",
+        "Зупинись",
     ],
 )
 def test_stop_words(text):
@@ -114,6 +122,9 @@ def test_stop_words(text):
     [
         "stop the timer",
         "open the stopwatch",
+        "zamanlayıcıyı durdur",
+        "aboneliği iptal et",
+        "ferma il timer",
         "type stop",
         "cancel my subscription",
         "para el correo",
