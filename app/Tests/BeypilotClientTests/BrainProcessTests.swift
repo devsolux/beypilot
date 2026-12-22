@@ -103,6 +103,33 @@ import Testing
         #expect(!b.running)
     }
 
+    /// ws://[::1]:PORT: the brain listens on IPv6 loopback only, and was
+    /// looked for on 127.0.0.1, so it never counted as started.
+    @Test func ipv6LoopbackIsCheckedOnIPv6() throws {
+        let fd = socket(AF_INET6, SOCK_STREAM, 0)
+        try #require(fd >= 0)
+        defer { close(fd) }
+        var addr = sockaddr_in6()
+        addr.sin6_family = sa_family_t(AF_INET6)
+        addr.sin6_addr = in6addr_loopback
+        var size = socklen_t(MemoryLayout<sockaddr_in6>.size)
+        let bound = withUnsafeMutablePointer(to: &addr) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { p in
+                bind(fd, p, size) == 0 && listen(fd, 4) == 0 && getsockname(fd, p, &size) == 0
+            }
+        }
+        try #require(bound)
+        let port = Int(UInt16(bigEndian: addr.sin6_port))
+        #expect(BrainProcess.listening(host: "::1", port: port))
+        #expect(!BrainProcess.listening(host: "127.0.0.1", port: port))
+        #expect(!BrainProcess.listening(host: "not:an:address", port: port))
+        // And the other way round: 127.0.0.1 does not count as [::1].
+        let v4 = freePort()
+        let other = foreignListener(port: v4)
+        defer { close(other) }
+        #expect(BrainProcess.listening(host: "127.0.0.1", port: v4) && !BrainProcess.listening(host: "::1", port: v4))
+    }
+
     @Test func userRunBrainGetsNoKeys() {
         let b = BrainProcess()
         b.isBeypilotBrain = { _, _ in true }  // a Beypilot brain someone else started
