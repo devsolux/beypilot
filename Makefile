@@ -4,9 +4,10 @@
 PY := .venv/bin/python
 CLI := $(PY) -m beypilot.cli
 
-.PHONY: app app-debug app-adhoc forget-signing brain-only open brain doctor demo dmg dmg-check test test-python test-swift clean help
+.PHONY: install app app-debug app-adhoc forget-signing brain-only open brain doctor demo dmg dmg-check test test-python test-swift clean help
 
 help:
+	@echo "make install     fresh install: make clean, then make app from nothing (needs the network)"
 	@echo "make app         Python brain + Beypilot.app in one go (scripts/install.sh), signed with a"
 	@echo "                 stable identity so rebuilds keep macOS permissions (the build says which)"
 	@echo "make app-debug   same, with a faster debug build of the app"
@@ -42,6 +43,14 @@ help:
 	@echo "                 CHANGELOG.md needs a ## [<version>] section first (Keep a Changelog)"
 	@echo ""
 	@echo "make clean       remove .venv, build output, caches, .tools and .scratch (keeps runs/ and .env)"
+
+# A fresh install: nothing left from an earlier build, then the same build as
+# make app. One after the other, also with make -j. The check comes first, so
+# a computer that cannot build the app loses nothing.
+install:
+	@[ "$$(uname -s)" = Darwin ] || { echo "make install builds the Mac app and needs macOS. For the Windows and Linux clients: make build-clients"; exit 1; }
+	@$(MAKE) clean
+	@$(MAKE) app
 
 app:
 	BEYPILOT_SIGNING=stable scripts/install.sh
