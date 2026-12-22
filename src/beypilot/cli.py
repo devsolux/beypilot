@@ -18,6 +18,7 @@ from typing import TextIO
 
 from . import __version__, app_status
 from .config import Config, ConfigError, load_config, split_spec
+from .redact import error_text
 
 DEFAULT_PING_MODELS = {
     "openai": "openai:gpt-6-luna",
@@ -304,7 +305,7 @@ async def _ping(spec: str, cfg: Config) -> tuple[bool, str]:
             return False, "FAIL no text returned within the 20-token ping limit"
         return True, f"ok  first token {first or 0:.0f} ms, total {total:.0f} ms, reply {text.strip()[:20]!r}"
     except Exception as exc:
-        return False, f"FAIL {type(exc).__name__}: {str(exc)[:160]}"
+        return False, f"FAIL {error_text(exc, 160)}"
 
 
 def _is_loopback(url: str) -> bool:

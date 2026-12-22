@@ -1,5 +1,6 @@
 """Exercise doctor through the real Gemini adapter without sending requests."""
 
+import asyncio
 from unittest.mock import AsyncMock
 
 import pytest
@@ -84,3 +85,18 @@ def test_only_selected_adapter_replaces_its_default(monkeypatch):
     assert cli._ping_specs(cfg) == ["claude:chosen", cli.DEFAULT_PING_MODELS["gemini"]]
     monkeypatch.delenv("TEST_A")
     assert cli._ping_specs(cfg) == [cli.DEFAULT_PING_MODELS["gemini"]]
+
+
+def test_a_failed_ping_never_prints_the_key(monkeypatch):
+    """The HTTP library quotes the whole header when a value cannot be sent."""
+    monkeypatch.setenv("TEST_GEMINI_KEY", "test-key-not-real\r")
+    cfg = Config(provider="gemini:selected", key_envs={"gemini": ["TEST_GEMINI_KEY"]})
+
+    async def stream(url, **kwargs):
+        raise ValueError("Illegal header value b'test-key-not-real\\r'")
+        yield
+
+    monkeypatch.setattr(gemini, "sse_json", stream)
+    ok, said = asyncio.run(cli._ping("gemini:selected", cfg))
+    assert not ok and said.startswith("FAIL ValueError: Illegal header value")
+    assert "test-key-not-real" not in said

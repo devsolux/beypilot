@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Background mode: after opening an app, the model is told to type or press keys for it straight away, without clicking first. A click in the window in front would send the keys to that app instead.
 - The copyright notice is now `Copyright (c) DevSolux (www.devsolux.com)`, in the license, the Mac app's About page, the README and the website. The license is still MIT.
 - Dependencies are up to date: MCP SDK 2.4.0, Starlette 1.11.2, python-multipart 0.0.37, protobuf 7.37.1, Pygments 2.21.1 and fancy-regex 0.22.0. The Mac app and the Linux AppImage carry a newer build of Python 3.13.18.
+- `BEYPILOT_*` settings that are on or off accept `1`, `true`, `yes`, `on`, `0`, `false`, `no` and `off`. Anything else stops with an error that names the variable; before, it was read as off, which could turn confirmations off.
 
 ### Fixed
 
@@ -23,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Mac: the app no longer stops responding for up to two seconds after a Background open of an app that is still starting. The state report waited for that app on the main thread.
 - The license lists an earlier MIT copyright notice that has to stay with the code. It was missing.
 - The Mac app and the Linux AppImage carry the full license text as a file of their own, as the Windows installer already did.
+- `beypilot doctor --ping` could print an API key that ended in a line break. Spaces and line breaks around a key are now dropped.
 - `docs/install.sh` says when a download failed instead of reporting a wrong checksum.
 - The Windows installer and the Linux AppImage build in folders with a space in the path.
 

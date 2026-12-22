@@ -312,7 +312,9 @@ class Config:
     # ---- secrets (never stored, read from env at call time) ----
     def api_key(self, vendor: str) -> str | None:
         for name in self.key_envs.get(vendor, []):
-            value = os.environ.get(name)
+            # A key loaded from a CRLF .env file ends in "\r". No header can
+            # carry that, and the HTTP library's error quotes the whole key.
+            value = os.environ.get(name, "").strip()
             if value:
                 return value
         return None
@@ -320,7 +322,7 @@ class Config:
     def api_key_source(self, vendor: str) -> str | None:
         """Name of the env var that supplies the key (never the value)."""
         for name in self.key_envs.get(vendor, []):
-            if os.environ.get(name):
+            if os.environ.get(name, "").strip():
                 return name
         return None
 
@@ -442,7 +444,14 @@ def _apply(cfg: Config, data: dict[str, Any]) -> set[str]:
 
 def _coerce(current: Any, raw: str, env: str = "") -> Any:
     if isinstance(current, bool):
-        return raw.lower() in {"1", "true", "yes", "on"}
+        # Never guess: an empty or misspelled value read as False would turn
+        # `confirmations` off without a word.
+        word = raw.strip().lower()
+        if word in {"1", "true", "yes", "on"}:
+            return True
+        if word in {"0", "false", "no", "off"}:
+            return False
+        raise ConfigError(f"{env or 'value'} must be true or false, got {raw!r}")
     if isinstance(current, int):
         try:
             return int(raw)

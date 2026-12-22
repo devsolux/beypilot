@@ -49,6 +49,9 @@ def test_explicit_config_expands_home(monkeypatch, tmp_path):
         ("BEYPILOT_MAX_TURNS", "3.5", "must be an integer"),
         ("BEYPILOT_POINTER_MAX_PRESSES", "notanint", "must be an integer"),
         ("BEYPILOT_POINTER_MAX_SECONDS", "soon", "must be a number"),
+        # Read as "off", each of these turned the confirmations off silently.
+        ("BEYPILOT_CONFIRMATIONS", "", "must be true or false"),
+        ("BEYPILOT_CONFIRMATIONS", "enabled", "must be true or false"),
     ],
 )
 def test_invalid_numeric_env_raises_config_error(env_name, bad_value, expected, monkeypatch, tmp_path):
@@ -105,3 +108,20 @@ def test_cli_reports_invalid_env_var_cleanly(monkeypatch, tmp_path, capsys):
     captured = capsys.readouterr()
     payload = json.loads(captured.out)
     assert "BEYPILOT_MAX_TURNS" in payload["error"]
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"), [("true ", True), (" ON", True), ("1", True), ("off", False), ("No", False), ("0\r", False)]
+)
+def test_boolean_env_values_are_read_without_the_space_around_them(value, expected, monkeypatch, tmp_path):
+    monkeypatch.setattr(config, "CONFIG_PATHS", [tmp_path / "absent.toml"])
+    monkeypatch.setenv("BEYPILOT_CONFIRMATIONS", value)
+    assert config.load_config().confirmations is expected
+
+
+def test_a_key_from_a_crlf_env_file_is_read_without_the_line_break(monkeypatch):
+    cfg = config.Config(key_envs={"gemini": ["EMPTY_GEMINI_KEY", "TEST_GEMINI_KEY"]})
+    monkeypatch.setenv("EMPTY_GEMINI_KEY", " \r")
+    monkeypatch.setenv("TEST_GEMINI_KEY", "fixture-key\r\n")
+    assert cfg.api_key("gemini") == "fixture-key"
+    assert cfg.api_key_source("gemini") == "TEST_GEMINI_KEY"
