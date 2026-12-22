@@ -270,6 +270,7 @@ class Session:
         # id is never reused after a reconnect (public #1039).
         self.tasks = TaskStore(next_id=task_ids)
         self.mode = "dry-run"
+        self.mode_after_task = None  # the session's mode while a task runs in one of its own
         self.modes = {"dry-run"}
         self.consent = False
         self._publish_lock = asyncio.Lock()
@@ -1083,6 +1084,23 @@ class Session:
     def idle(self):
         if self.turn_busy():
             raise ValueError("busy, stop the active task first")
+        self.end_task_mode()
+
+    def use_task_mode(self, mode):
+        """Run the next task in `mode` (None: the session's own). A caller's
+        mode is for that task only: a dry-run preview from an MCP client must
+        not leave the user's next request in Dry-run."""
+        if mode is not None and mode != self.mode:
+            self.mode_after_task, self.mode = self.mode, mode
+
+    def end_task_mode(self, job=None):
+        """Back to the session's own mode once the task is over, however it ended."""
+        if job is not None and job is not self.job:
+            return  # a newer task has already started, in its own mode
+        before, self.mode_after_task = self.mode_after_task, None
+        if before is not None:
+            # Drive consent can be taken back while a task runs in another mode.
+            self.mode = "dry-run" if before == "drive" and not self.consent else before
 
     def require_key(self, spec):
         """Raise MissingKey when `spec` needs an API key that is not set."""
@@ -1126,12 +1144,11 @@ class Session:
         # keys without looking at the screen: never let them reach a real app.
         if scripted(provider or self.cfg.provider) and not self.scripted_ok(mode or self.mode):
             raise DryRunOnly()
-        previous = self.mode
-        self.mode = mode or self.mode
+        self.use_task_mode(mode)
         try:
             b = self.brain(provider, decider, planning=True, model=NoModel() if routine else None)
         except Exception:
-            self.mode = previous
+            self.end_task_mode()
             raise
         t = self.tasks.activate(key) if key else self.tasks.add(text, activate=True)
         if self.telemetry:
@@ -1144,6 +1161,7 @@ class Session:
         if not routine and user and self.private_capture and "routines" in self.capabilities and not b.cfg.guide:
             b.recording = Recording(t.title, self.target_app)
         self.job = asyncio.create_task(self.plan(b, t, routine))
+        self.job.add_done_callback(self.end_task_mode)
         return self.describe(t)
 
     def note_frames_held(self, reason):
@@ -1327,7 +1345,7 @@ class Session:
 
     def start_instant(self, text, intent, mode=None, decider=None, user=False):
         """Run an instant command as a task of its own (src/beypilot/instant.py)."""
-        self.mode = mode or self.mode
+        self.use_task_mode(mode)
         t = self.tasks.add(text, activate=True)
         if user:
             self.user_tasks.add(t.id)
@@ -1337,6 +1355,7 @@ class Session:
         self.asked.discard(t.id)
         self.current = t.id
         self.job = asyncio.create_task(self.run_instant(t, intent, decider))
+        self.job.add_done_callback(self.end_task_mode)
         return self.describe(t)
 
     def pointer_px(self, frame):

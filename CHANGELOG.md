@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Privacy: OpenAI-style servers on this computer are always reached directly. A system proxy could receive the key and the screenshot.
 - `beypilot doctor --ping` could print an API key that ended in a line break. Spaces and line breaks around a key are now dropped.
 - Stop ends a pointer server run at once. One more queued click could be sent, and Stop could wait 10 seconds.
+- A mode chosen for one task over MCP is for that task only. A Dry-run preview left your next request in Dry-run.
 - Safety: a decision service that answers with nothing usable, such as a refusal, makes Beypilot ask you first.
 - Safety: buttons that send, delete, pay or sign in are recognized offline in Turkish, Italian, Dutch, Polish and Ukrainian too, and so is a spoken stop.
 - A reply that a provider ends early (a content filter, a server error, an interrupted ChatGPT turn) no longer runs its half-written last line. OpenAI replies cut at the token limit keep their finished lines.

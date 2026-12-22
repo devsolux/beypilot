@@ -641,3 +641,67 @@ def test_session_create_rejects_malformed_displays(display):
             await session.close()
 
     asyncio.run(run())
+
+
+class ClickPlanner(FakeProvider):
+    """A real model's stand-in: one click per task."""
+
+    name = "real:model"
+
+    async def stream(self, *args, **kwargs):
+        yield "click 4 6\n"
+
+
+async def finished(ws, s) -> list[tuple[str, str]]:
+    """Answer the running task's commands; (line, mode) of each."""
+    sent = []
+    while not s.job.done():
+        try:
+            event = json.loads(await asyncio.wait_for(ws.recv(), 0.2))
+        except TimeoutError:
+            continue
+        if event["type"] == "computer.commands":
+            (item,) = event["data"]["cmds"]
+            sent.append((item["line"], item["mode"]))
+            await ack(ws, item)
+    await asyncio.sleep(0)
+    return sent
+
+
+@pytest.mark.parametrize("text", ["press the blue button", "scroll down"])
+@pytest.mark.parametrize("end", ["runs out", "stopped"])
+def test_a_callers_mode_is_for_its_own_task_only(monkeypatch, text, end):
+    """The README tells an MCP client to preview in Dry-run. The user's next
+    request then ran in Dry-run too, although the app was in Background."""
+    monkeypatch.setattr("beypilot.server.session.get_provider", lambda *_: ClickPlanner())
+    monkeypatch.setattr("beypilot.server.session.scripted", lambda _: False)
+
+    async def run():
+        async with client("background") as (ws, s):
+            s.cfg.max_turns = 1
+            await s.call("run_task", text=text, mode="dry-run")
+            assert s.mode == "dry-run"
+            if end == "stopped":
+                await s.stop()
+            else:
+                assert {mode for _, mode in await finished(ws, s)} <= {"dry-run"}
+            assert s.mode == "background"
+            await ws.send(frame(seq=18, color="blue"))  # after Stop only a fresh frame is planned on
+            await s.call("run_task", text="press the blue button")
+            assert {mode for _, mode in await finished(ws, s)} == {"background"}
+            # set_mode is the lasting choice.
+            await s.call("set_mode", mode="dry-run")
+            assert s.mode == "dry-run"
+
+    asyncio.run(run())
+
+
+def test_drive_is_not_restored_once_its_consent_is_gone():
+    async def run():
+        async with client("drive", drive_consent=True) as (ws, s):
+            s.use_task_mode("dry-run")
+            s.consent = False
+            s.end_task_mode()
+            assert s.mode == "dry-run"
+
+    asyncio.run(run())
