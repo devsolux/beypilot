@@ -645,3 +645,33 @@ def test_a_bad_system_proxy_fails_cleanly_without_echoing_it(monkeypatch, proxy_
         asyncio.run(probe("wss://gpu.example.net/ws", key="k", timeout=5.0))
     assert str(err.value) == f"cannot reach wss://gpu.example.net/ws ({error})"
     assert "s3cret" not in str(err.value) and "alice" not in str(err.value)
+
+
+def test_stop_drops_the_queued_line_and_returns_at_once():
+    """Stop cancels the run without setting should_stop: the sender went on
+    and clicked once more, and the wait for it held Stop up for 10 s."""
+    sent = []
+    running = asyncio.Event()
+
+    async def dispatch(line):
+        sent.append(line)
+        running.set()
+        await asyncio.sleep(1)  # the client has not answered yet
+        return True
+
+    steps = [(rows(0.3, 0.3, left=(1, 0, 0, 0)), None), (rows(0.6, 0.6, left=(1, 0, 0, 0)), None)]
+    steps += [(rows(0.6, 0.6), None)] * 60
+
+    async def go():
+        async with dexter(steps) as (fake, connect):
+            p = DexterPointer("ws://127.0.0.1:8770/ws", max_seconds=5, connect=connect)
+            run = asyncio.create_task(p.point("Click OK", frames=ring_with(masked_jpeg()), dispatch=dispatch))
+            await asyncio.wait_for(running.wait(), 3)
+            await asyncio.sleep(0.5)  # the second click is queued meanwhile
+            run.cancel()
+            await asyncio.wait([run], timeout=0.4)
+            assert run.cancelled()
+            await asyncio.sleep(1)
+
+    asyncio.run(go())
+    assert sent == ["click 140 106"]

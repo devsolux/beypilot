@@ -468,6 +468,12 @@ class DexterPointer:
                 jpeg = cached[1]
                 await ws.send(wire.obs(sid, jpeg, tuple(state), fid, fid / hz, request))
                 state[4] = 0.0  # a scroll is reported once
+        except asyncio.CancelledError:
+            # Stop cancels this run without setting should_stop(): a queued
+            # line must not reach the client after it, nor hold Stop up.
+            drop("stopped")
+            send_task.cancel()
+            raise
         finally:
             recv_task.cancel()
             queue.put_nowait(None)
