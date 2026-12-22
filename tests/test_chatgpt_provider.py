@@ -884,3 +884,20 @@ def test_open_a_new_safari_tab_reaches_a_dry_run_action_on_fixture_app(codex):
         f"\nDONE CHECK: {len(cmds)} dry-run command(s) {[c['line'] for c in cmds]}, "
         f"{len(safety)} safety check(s) allow, final state {final['state']}"
     )
+
+
+def test_two_messages_in_one_turn_stay_on_their_own_lines():
+    """Glued together, the first command of the second message became the end
+    of the first message's sentence and never ran."""
+
+    async def turn(t):
+        for i, text in enumerate(["I'll open the menu first.", "click 640 300\nclick 100 20"]):
+            for piece in (text[:5], text[5:]):
+                await t.from_codex.put(note("item/agentMessage/delta", itemId=f"a{i}", delta=piece))
+        await t.from_codex.put(note("turn/completed", turn={"id": "U", "status": "completed"}))
+
+    async def consume(p):
+        return "".join([c async for c in p.stream(MSGS, images=[FRAME])])
+
+    out, _ = run_memory(turn, consume)
+    assert out.splitlines() == ["I'll open the menu first.", "click 640 300", "click 100 20"]

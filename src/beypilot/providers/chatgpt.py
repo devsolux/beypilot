@@ -823,6 +823,7 @@ class ChatGPTProvider:
         finished = False
         sent_lines = 0
         text: list[str] = []
+        message_id = None  # the chat message `text` ends in
         # Each tool call runs once: Codex can deliver a call again (the same
         # callId), also after a retry (an `error` with willRetry), which
         # continues the reply rather than writing it again. The lines go out
@@ -892,6 +893,9 @@ class ChatGPTProvider:
                             f"Codex started a {kind} step, which Beypilot does not allow; the step was stopped"
                         )
                 elif method == "item/agentMessage/delta":
+                    if text and params.get("itemId") != message_id:
+                        text.append("\n")  # a new chat message never continues the last one's line
+                    message_id = params.get("itemId")
                     text.append(str(params.get("delta") or ""))
                 elif method == "thread/tokenUsage/updated":
                     last = (params.get("tokenUsage") or {}).get("last") or {}

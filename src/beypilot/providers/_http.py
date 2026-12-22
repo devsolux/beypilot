@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from typing import Any
 from collections.abc import AsyncIterator
 
@@ -33,6 +34,7 @@ def timeout_for(url: str) -> httpx.Timeout:
 
 
 USER_AGENT = f"beypilot/{__version__}"
+_EOL = re.compile(r"\r\n|\n|\r")
 
 # base URL -> (event loop, pooled client). An httpx.AsyncClient belongs to
 # the loop that first used it (its pool holds loop-owned sockets and locks),
@@ -96,10 +98,28 @@ def _safe_error_text(body: bytes, limit: int = 400) -> str:
     return redact_provider_text(text)[:limit]
 
 
+async def sse_lines(resp: httpx.Response) -> AsyncIterator[str]:
+    """The lines of an event stream, which end at CRLF, LF or CR only. httpx's
+    aiter_lines also splits at U+2028, U+0085 and others: a server may send
+    those raw inside a JSON string, and the event cut in two was dropped (a
+    `type` line was lost while the `press enter` after it still ran)."""
+    pending = ""
+    async for text in resp.aiter_text():
+        pending += text
+        # A CR at the end may be half of a CRLF: wait for the next piece.
+        held = "\r" if pending.endswith("\r") else ""
+        *lines, pending = _EOL.split(pending.removesuffix("\r"))
+        pending += held
+        for line in lines:
+            yield line
+    if pending:
+        yield pending.removesuffix("\r")
+
+
 async def _sse_data(resp: httpx.Response) -> AsyncIterator[str | None]:
     """Mark event boundaries with None, including a missing final blank line."""
     saw_data = False
-    async for line in resp.aiter_lines():
+    async for line in sse_lines(resp):
         if not line:
             yield None
         elif line.startswith("data:"):

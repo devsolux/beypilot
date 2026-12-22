@@ -1,4 +1,5 @@
 import asyncio
+import json
 
 import httpx
 import pytest
@@ -58,4 +59,19 @@ def test_single_line_events_without_blank_separators(monkeypatch):
 
 def test_bad_line_does_not_hide_next_complete_object(monkeypatch):
     body = 'data: not-json\ndata: {"choices": [{"delta": {"content": "ok"}}]}\n\n'
+    assert collect(monkeypatch, body) == ["ok"]
+
+
+@pytest.mark.parametrize("mark", ["\u2028", "\u2029", "\x85"])
+def test_only_line_breaks_split_the_stream(monkeypatch, mark):
+    """JSON may carry these characters as they are. Splitting on them tore the
+    event in two, and the text it carried was lost without an error."""
+    event = json.dumps({"choices": [{"delta": {"content": f"type a{mark}b"}}]}, ensure_ascii=False)
+    assert mark in event
+    assert collect(monkeypatch, f"data: {event}\n\ndata: [DONE]\n\n") == [f"type a{mark}b"]
+
+
+@pytest.mark.parametrize("end", ["\n", "\r\n", "\r"])
+def test_every_line_ending_of_the_format_is_read(monkeypatch, end):
+    body = end.join(['data: {"choices": [{"delta": {"content": "ok"}}]}', "", "data: [DONE]", "", ""])
     assert collect(monkeypatch, body) == ["ok"]
