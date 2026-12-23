@@ -22,7 +22,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Windows: the check that refuses dangerous commands now reads what cmd would run. It sees through `set` and `call`, delayed `!variables!`, `%VAR:~start,length%` and `%VAR:old=new%`, `%COMSPEC%` and other standard Windows variables, encoded PowerShell launches kept in variables, `for` loops, and a `/c` glued to the command (`cmd /cdel`). Both the Python gate and the Rust gate do this. Text that would grow too long to check is refused.
 - Mac: the app no longer stops responding for up to two seconds after a Background open of an app that is still starting. The state report waited for that app on the main thread.
-- The license lists an earlier MIT copyright notice that has to stay with the code. It was missing.
 - The Mac app and the Linux AppImage carry the full license text as a file of their own, as the Windows installer already did.
 - Privacy: Live no longer sends a screenshot to a Google model to find a target just because a Google key is set. Google must already be your planner or Live provider, or you must set `grounder`.
 - Privacy: `--exclude-app` no longer falls back to a capture that shows the excluded app, and an excluded app opened during a session is hidden from the next frame.

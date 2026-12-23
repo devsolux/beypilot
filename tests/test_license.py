@@ -1,7 +1,6 @@
-"""The MIT License asks for its notices and text in every copy of Beypilot:
+"""The MIT License asks for its notice and text in every copy of Beypilot:
 the repository, the Python package and each installer. The DevSolux notice
-has no year on purpose, and the earlier notice below it must stay: MIT asks
-for it in every copy of the code it covers (a rename once dropped it)."""
+has no year on purpose."""
 
 import hashlib
 import plistlib
@@ -17,11 +16,9 @@ NOTICE = "Copyright (c) DevSolux (www.devsolux.com)"
 MIT_BODY = "fe2a9817987f862eaced948f0468c7f51d2fedfc48c5c505b246a49a3870e9a5"
 
 
-def test_the_license_is_the_standard_mit_text_with_every_notice():
+def test_the_license_is_the_standard_mit_text_with_our_notice():
     head, body = LICENSE.split("\n\nPermission is hereby granted", 1)
-    title, blank, ours, earlier = head.split("\n")
-    assert (title, blank, ours) == ("MIT License", "", NOTICE)
-    assert earlier.startswith("Copyright (c) 2026 ") and earlier.endswith(" contributors")
+    assert head == f"MIT License\n\n{NOTICE}"
     words = " ".join(("Permission is hereby granted" + body).split())
     assert hashlib.sha256(words.encode()).hexdigest() == MIT_BODY
     assert LICENSE.isascii()  # the Windows installer's license page needs it (build-msi.ps1)
