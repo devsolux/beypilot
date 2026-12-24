@@ -14,7 +14,7 @@ workspace = true
 name = "beypilot-windows"
 path = "src/main.rs"
 
-# Win32 test target for the end-to-end test on windows-latest: a window with
+# Win32 test target for the end-to-end test on windows-2025: a window with
 # a text field, a password field and a button. On other OSes it only says so.
 [[bin]]
 name = "beypilot-fixture"

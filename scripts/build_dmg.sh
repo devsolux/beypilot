@@ -1,6 +1,7 @@
 #!/bin/sh
 # Build dist/Beypilot.dmg: Beypilot.app with its brain inside, for a Mac with
-# no Command Line Tools, no Python and no clone (macOS 14+, Apple silicon).
+# no Command Line Tools, no Python and no clone (macOS 14+, Apple silicon), and
+# dist/Beypilot-<version>-macos-arm64.app.tar.gz, the same app for SoluxHub.
 #
 #   scripts/build_dmg.sh             build, sign, and notarize when credentials are set
 #   scripts/build_dmg.sh --check     then run scripts/check_dmg.sh on the result
@@ -10,14 +11,13 @@
 # and the pinned wheels. Signing and notarization are driven by environment
 # variables (names only below, values never printed):
 #
-#   BEYPILOT_SIGN_ID          "Developer ID Application: Name (TEAMID)", in the login keychain
+#   BEYPILOT_SIGN_ID          "Developer ID Application: Name (TEAMID)", in a keychain on the search list
 #   BEYPILOT_NOTARY_PROFILE   notarytool keychain profile (xcrun notarytool store-credentials NAME)
-#     or BEYPILOT_NOTARY_KEY + BEYPILOT_NOTARY_KEY_ID + BEYPILOT_NOTARY_ISSUER (App Store Connect API key)
+#   BEYPILOT_NOTARY_KEYCHAIN  the keychain with that profile, when it is not the login keychain
 #
 # Without BEYPILOT_SIGN_ID the app and DMG are ad-hoc signed and notarization is
-# skipped (said clearly at the end). With BEYPILOT_SIGN_ID and only part of the
-# notary key set, the build stops. Output: dist/Beypilot.dmg, dist/SHA256SUMS.
-# Intermediate files: build/dmg/ (BEYPILOT_DMG_WORK to move it).
+# skipped (said clearly at the end). Output: the two files above and
+# dist/SHA256SUMS. Intermediate files: build/dmg/ (BEYPILOT_DMG_WORK to move it).
 set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="${BEYPILOT_DMG_WORK:-$ROOT/build/dmg}"
@@ -57,7 +57,8 @@ MODE="$("$HOST_PY" "$HELPER" plan --field mode)"
 IDENTITY="$("$HOST_PY" "$HELPER" plan --field identity)"
 WHY="$("$HOST_PY" "$HELPER" plan --field why)"
 step "Release plan: $MODE ($WHY)"
-[ "$MODE" != error ] || fail "$WHY"
+VERSION="$("$HOST_PY" "$ROOT/scripts/version.py" show)"
+PACKAGE="Beypilot-$VERSION-macos-arm64.app.tar.gz"
 
 # ---------------------------------------------------------------- app
 step "Beypilot.app (release build)"
@@ -101,8 +102,16 @@ if [ "$MODE" = notarize ]; then
   ditto -c -k --keepParent "$APP" "$ZIP"
   notarize "$ZIP"
   xcrun stapler staple "$APP"
+  xcrun stapler validate "$APP"
   rm -f "$ZIP"
 fi
+
+# ---------------------------------------------------------------- package
+# The finished app, alone at the top of the archive. Without COPYFILE_DISABLE
+# macOS may add hidden ._ files, which SoluxHub refuses.
+step "$PACKAGE"
+rm -f "$DIST"/Beypilot-*-macos-arm64.app.tar.gz
+COPYFILE_DISABLE=1 tar -czf "$DIST/$PACKAGE" -C "$STAGE" Beypilot.app
 
 # ---------------------------------------------------------------- dmg
 step "Beypilot.dmg"
@@ -124,7 +133,7 @@ if [ "$MODE" = notarize ]; then
   spctl --assess --type open --context context:primary-signature --verbose "$DMG"
 fi
 hdiutil verify -quiet "$DMG"
-( cd "$DIST" && shasum -a 256 Beypilot.dmg > SHA256SUMS )
+( cd "$DIST" && shasum -a 256 Beypilot.dmg "$PACKAGE" > SHA256SUMS )
 
 # ---------------------------------------------------------------- done
 END=$(date +%s)

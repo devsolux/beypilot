@@ -1,4 +1,4 @@
-//! End to end on a real Windows desktop (the windows-latest runner): the real
+//! End to end on a real Windows desktop (the windows-2025 runner): the real
 //! backends against the Win32 fixture app and the real brain with a scripted
 //! fake model. Private mode, background mode: the client reads the fixture's
 //! UI Automation tree, the scripted planner types into the Name field and

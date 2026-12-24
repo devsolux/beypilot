@@ -102,6 +102,29 @@ The workflow refuses a tag that does not match `pyproject.toml`. Release notes c
 from `docs/release-notes/v<version>.md` when that file exists, otherwise from
 GitHub's generated list. The draft is published by hand.
 
+Beypilot has no updater. SoluxHub installs and updates the Mac app from
+`Beypilot-<version>-macos-arm64.app.tar.gz`, which `scripts/build_dmg.sh` packs
+from the finished app before it makes the DMG.
+
+How the Mac app is signed depends on the secrets in the `release` environment:
+
+| Secrets | Mac app |
+| --- | --- |
+| `APPLE_ID`, `APPLE_PASSWORD` (app-specific), `APPLE_TEAM_ID`, `APPLE_CERTIFICATE` (Developer ID Application, `.p12` as base64) and `APPLE_CERTIFICATE_PASSWORD` | Developer ID, notarized and stapled |
+| only the certificate and its password | Developer ID, not notarized |
+| none | ad-hoc signed |
+
+Part of a set stops the build and names what is missing. In all three cases the
+`sign` job signs every file and `SHA256SUMS` with Sigstore, and the draft gets a
+`<file>.sigstore.json` for each. SoluxHub accepts the package by its bundle. To
+check a download by hand:
+
+```bash
+cosign verify-blob --bundle SHA256SUMS.sigstore.json \
+  --certificate-identity "https://github.com/devsolux/beypilot/.github/workflows/release.yml@refs/tags/v1.1.0" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS
+```
+
 ## Icons
 
 `packaging/icons/beypilot-light.png` and `beypilot-dark.png` (1024 px) are

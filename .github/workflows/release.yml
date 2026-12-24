@@ -3,22 +3,26 @@
 # .pre-commit-config.yaml), never on GitHub-hosted runners.
 #
 # On a v* tag: build the downloads whose build scripts are in the tree, then
-# a DRAFT release with them, SHA256SUMS, an SBOM and build provenance
-# attestations. Never publishes: a maintainer reads the draft and publishes it.
+# a DRAFT release with them, SHA256SUMS, an SBOM, a Sigstore bundle for every
+# file and build provenance attestations. Never publishes: a maintainer reads
+# the draft and publishes it.
 # Run by hand (workflow_dispatch): build and check the Windows MSI and the
 # Linux AppImage only (the two that cannot be built on a Mac), as workflow
 # artifacts; no DMG, no release. The DMG builds locally: make dmg dmg-check.
 #   Beypilot-macOS.dmg              scripts/build_dmg.sh, checked by scripts/check_dmg.sh
+#   Beypilot-<version>-macos-arm64.app.tar.gz
+#                                   the same app for SoluxHub, which installs and updates it
 #   Beypilot-linux-x86_64.AppImage  clients/linux/packaging/build-appimage.sh
 #   Beypilot-windows-x64.msi        clients/windows/packaging/build-msi.ps1 (bundles the
 #                                   pinned python.org embeddable Python, signed by the PSF)
-# The DMG is ad-hoc signed and not notarized until five secrets exist in the
-# `release` environment: MACOS_CERT_P12 (base64 of the Developer ID
-# Application .p12), MACOS_CERT_PASSWORD, NOTARY_KEY (the App Store Connect
-# .p8 text), NOTARY_KEY_ID and NOTARY_ISSUER. With all five, the app and the
-# DMG are signed with the hardened runtime, notarized and stapled. Some but not
-# all of them fails the job. MACOS_SIGN_ID is optional: without it the
-# identity is the one Developer ID Application certificate in the .p12.
+# How the Mac app is signed depends on five secrets in the `release` environment:
+#   1. APPLE_ID, APPLE_PASSWORD (app-specific), APPLE_TEAM_ID, APPLE_CERTIFICATE (base64 of
+#      the Developer ID Application .p12) and APPLE_CERTIFICATE_PASSWORD: signed with
+#      the hardened runtime, notarized and stapled.
+#   2. Only the certificate and its password: signed the same way, not notarized.
+#   3. No certificate: ad-hoc signed. Its Sigstore bundle is the only proof of origin.
+# Part of a set fails the job. The identity is the one Developer ID Application
+# certificate in the .p12.
 name: Release
 
 on:
@@ -40,10 +44,10 @@ jobs:
   # pyproject.toml's [project] version is the one source of the version
   # (scripts/version.py writes every copy; tests/test_version.py and make version-check hold them
   # equal). A tag must name it, or the app, the brain and the installers would
-  # report different versions and the Mac updater would offer the wrong one.
+  # report different versions and SoluxHub would refuse the Mac app.
   version:
     name: version
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       version: ${{ steps.read.outputs.version }}
@@ -67,39 +71,54 @@ jobs:
     needs: version
     # Tags only: a manual run skips the DMG, which builds on a Mac (make dmg).
     if: github.ref_type == 'tag'
-    runs-on: macos-latest
+    runs-on: macos-26
     timeout-minutes: 90
     # The signing and notary secrets live in this environment only (Settings,
     # Environments, release), so no other job or workflow can read them.
     environment: release
-    env:
-      HAS_SIGNING: ${{ secrets.MACOS_CERT_P12 != '' && secrets.MACOS_CERT_PASSWORD != '' }}
-      HAS_NOTARY: ${{ secrets.NOTARY_KEY != '' && secrets.NOTARY_KEY_ID != '' && secrets.NOTARY_ISSUER != '' }}
     steps:
-      # A half-configured environment would ship a build that is signed but
-      # blocked by Gatekeeper, or quietly unsigned: refuse it instead.
-      - name: Signing secrets are all set or all absent
+      # Only whether a secret is set reaches this step, never its value. Part of
+      # a set would ship a build that is signed but blocked by Gatekeeper, or
+      # quietly unsigned: refuse it instead.
+      - name: Choose how the Mac app is signed
+        id: signing
         env:
-          SET_CERT_P12: ${{ secrets.MACOS_CERT_P12 != '' }}
-          SET_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD != '' }}
-          SET_NOTARY_KEY: ${{ secrets.NOTARY_KEY != '' }}
-          SET_NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID != '' }}
-          SET_NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER != '' }}
+          HAS_APPLE_ID: ${{ secrets.APPLE_ID != '' && 1 || 0 }}
+          HAS_APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD != '' && 1 || 0 }}
+          HAS_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID != '' && 1 || 0 }}
+          HAS_APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE != '' && 1 || 0 }}
+          HAS_APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD != '' && 1 || 0 }}
         run: |
-          set=""; missing=""
-          for name in CERT_P12 CERT_PASSWORD NOTARY_KEY NOTARY_KEY_ID NOTARY_ISSUER; do
-            secret="$name"
-            case "$name" in CERT_*) secret="MACOS_$name" ;; esac
-            if [ "$(printenv "SET_$name")" = true ]; then set="$set $secret"; else missing="$missing $secret"; fi
-          done
-          if [ -z "$set" ]; then
-            echo "::notice::no signing secrets in the release environment: the DMG is ad-hoc signed and not notarized"
-          elif [ -n "$missing" ]; then
-            echo "::error::signing secrets are only partly set. Missing:$missing. Set all five or none."
+          # Prints which of the named secrets are not set.
+          missing() {
+            for name in "$@"; do
+              if [ "$(printenv "HAS_$name")" = 0 ]; then printf ' %s' "$name"; fi
+            done
+          }
+          login=$(( HAS_APPLE_ID + HAS_APPLE_PASSWORD + HAS_APPLE_TEAM_ID ))
+          certificate=$(( HAS_APPLE_CERTIFICATE + HAS_APPLE_CERTIFICATE_PASSWORD ))
+          if [ "$login" != 0 ] && [ "$login" != 3 ]; then
+            echo "::error::The Apple ID secrets are only partly set. Missing:$(missing APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID). Set all three or none."
             exit 1
-          else
-            echo "signing and notary secrets: all five set"
           fi
+          if [ "$certificate" = 1 ]; then
+            echo "::error::The certificate secrets are only partly set. Missing:$(missing APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD). Set both or none."
+            exit 1
+          fi
+          if [ "$certificate" = 2 ] && [ "$login" = 3 ]; then
+            macos=notarized
+          elif [ "$certificate" = 2 ]; then
+            macos=certificate
+            echo "::warning::APPLE_ID, APPLE_PASSWORD and APPLE_TEAM_ID are not set: the Mac app is signed with the certificate, but not notarized"
+          else
+            macos=cosign
+            echo "::warning::APPLE_CERTIFICATE is not set: the Mac app is ad-hoc signed, and its Sigstore bundle is the only proof of origin"
+            if [ "$login" = 3 ]; then
+              echo "::warning::APPLE_ID, APPLE_PASSWORD and APPLE_TEAM_ID go unused: Apple notarizes only apps signed with the Developer ID certificate in APPLE_CERTIFICATE"
+            fi
+          fi
+          echo "macos=$macos" >> "$GITHUB_OUTPUT"
+          echo "macOS signing: $macos" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
@@ -112,76 +131,112 @@ jobs:
           if [ -x scripts/build_dmg.sh ]; then echo "dmg=true" >> "$GITHUB_OUTPUT"
           else echo "dmg=false" >> "$GITHUB_OUTPUT"; echo "::notice::no scripts/build_dmg.sh: no DMG in this release"; fi
       - name: Signing certificate into a temporary keychain
-        if: steps.has.outputs.dmg == 'true' && env.HAS_SIGNING == 'true'
+        if: steps.has.outputs.dmg == 'true' && steps.signing.outputs.macos != 'cosign'
         env:
-          CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
-          CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
-          SIGN_ID: ${{ secrets.MACOS_SIGN_ID }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
         run: |
           kc="$RUNNER_TEMP/signing.keychain-db"
           kcpw="$(uuidgen)"
-          printf '%s' "$CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          printf '%s' "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/cert.p12"
           security create-keychain -p "$kcpw" "$kc"
-          security set-keychain-settings -lut 3600 "$kc"
+          # Stays open for the whole job: notarytool reads its login from here too.
+          security set-keychain-settings -lut 5400 "$kc"
           security unlock-keychain -p "$kcpw" "$kc"
-          security import "$RUNNER_TEMP/cert.p12" -k "$kc" -P "$CERT_PASSWORD" -T /usr/bin/codesign
+          security import "$RUNNER_TEMP/cert.p12" -k "$kc" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
           security set-key-partition-list -S apple-tool:,apple: -s -k "$kcpw" "$kc" >/dev/null
           security list-keychains -d user -s "$kc" login.keychain-db
           rm -f "$RUNNER_TEMP/cert.p12"
-          # The identity: MACOS_SIGN_ID when set, else the one Developer ID
-          # Application certificate the .p12 holds (its name is not a secret).
-          if [ -z "$SIGN_ID" ]; then
-            SIGN_ID="$(security find-identity -p codesigning "$kc" \
-              | sed -n 's/^ *[0-9][0-9]*) [0-9A-F]* "\(Developer ID Application: .*\)"$/\1/p' | sort -u)"
-            n="$(printf '%s' "$SIGN_ID" | grep -c . || true)"
-            if [ "$n" != 1 ]; then
-              echo "::error::MACOS_CERT_P12 holds $n Developer ID Application identities, expected 1 (or set MACOS_SIGN_ID)"
-              exit 1
-            fi
+          # The one Developer ID Application certificate the .p12 holds (its name is not a secret).
+          identity="$(security find-identity -p codesigning "$kc" \
+            | sed -n 's/^ *[0-9][0-9]*) [0-9A-F]* "\(Developer ID Application: .*\)"$/\1/p' | sort -u)"
+          n="$(printf '%s' "$identity" | grep -c . || true)"
+          if [ "$n" != 1 ]; then
+            echo "::error::APPLE_CERTIFICATE holds $n Developer ID Application identities, expected 1"
+            exit 1
           fi
-          echo "signing as: $SIGN_ID"
-          echo "BEYPILOT_SIGN_ID=$SIGN_ID" >> "$GITHUB_ENV"
-      - name: Notary key file
-        if: steps.has.outputs.dmg == 'true' && env.HAS_SIGNING == 'true' && env.HAS_NOTARY == 'true'
+          echo "signing as: $identity"
+          echo "BEYPILOT_SIGN_ID=$identity" >> "$GITHUB_ENV"
+      # Checked with Apple here, before the long build. The build gets only the
+      # name of the stored login, never the password.
+      - name: Notary login into the same keychain
+        if: steps.has.outputs.dmg == 'true' && steps.signing.outputs.macos == 'notarized'
         env:
-          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          umask 077
-          printf '%s\n' "$NOTARY_KEY" > "$RUNNER_TEMP/notary.p8"
-          echo "BEYPILOT_NOTARY_KEY=$RUNNER_TEMP/notary.p8" >> "$GITHUB_ENV"
-      - name: Build Beypilot.dmg (ad-hoc unless signing secrets exist)
+          kc="$RUNNER_TEMP/signing.keychain-db"
+          xcrun notarytool store-credentials beypilot-release --keychain "$kc" \
+            --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_PASSWORD"
+          echo "BEYPILOT_NOTARY_PROFILE=beypilot-release" >> "$GITHUB_ENV"
+          echo "BEYPILOT_NOTARY_KEYCHAIN=$kc" >> "$GITHUB_ENV"
+      - name: Build Beypilot.dmg and the package for SoluxHub
         if: steps.has.outputs.dmg == 'true'
-        # BEYPILOT_SIGN_ID comes from the keychain step, which runs only with the
-        # signing secrets; without it build_dmg.sh signs ad hoc.
-        env:
-          BEYPILOT_NOTARY_KEY_ID: ${{ env.HAS_NOTARY == 'true' && secrets.NOTARY_KEY_ID || '' }}
-          BEYPILOT_NOTARY_ISSUER: ${{ env.HAS_NOTARY == 'true' && secrets.NOTARY_ISSUER || '' }}
+        # BEYPILOT_SIGN_ID and BEYPILOT_NOTARY_* come from the two steps above;
+        # without them build_dmg.sh signs ad hoc.
         run: scripts/build_dmg.sh
       - name: Mount it and prove the app runs its bundled brain
         if: steps.has.outputs.dmg == 'true'
         run: scripts/check_dmg.sh
-      - name: Release name
+      # The app as SoluxHub unpacks it. A signature that is not the planned one
+      # stops the release.
+      - name: The package is signed as planned
+        if: steps.has.outputs.dmg == 'true'
+        env:
+          MACOS_SIGNING: ${{ steps.signing.outputs.macos }}
+          TEAM: BJN7MCFNM8
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/package"
+          tar -xzf "dist/Beypilot-$VERSION-macos-arm64.app.tar.gz" -C "$RUNNER_TEMP/package"
+          app="$RUNNER_TEMP/package/Beypilot.app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          signature="$(codesign --display --verbose=4 "$app" 2>&1)"
+          echo "$signature"
+          expect() {
+            if ! grep -qE "$1" <<< "$signature"; then
+              echo "::error::The Mac app was to be signed as '$MACOS_SIGNING', but its signature shows no $2"
+              exit 1
+            fi
+          }
+          expect '^CodeDirectory .*flags=[^ ]*runtime' "hardened runtime"
+          case "$MACOS_SIGNING" in
+            notarized | certificate)
+              expect "^TeamIdentifier=$TEAM\$" "team $TEAM"
+              expect '^Authority=Developer ID Application: ' "Developer ID"
+              expect '^Timestamp=' "timestamp"
+              ;;
+            cosign) expect '^Signature=adhoc$' "ad-hoc seal" ;;
+            *) echo "::error::Unknown signing '$MACOS_SIGNING'"; exit 1 ;;
+          esac
+          if [ "$MACOS_SIGNING" = notarized ]; then
+            xcrun stapler validate "$app"
+            spctl --assess --type execute --verbose=2 "$app"
+          fi
+      - name: Release names
         if: steps.has.outputs.dmg == 'true'
         run: |
           mkdir -p out
           cp dist/Beypilot.dmg out/Beypilot-macOS.dmg
+          cp dist/Beypilot-*-macos-arm64.app.tar.gz out/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: steps.has.outputs.dmg == 'true'
         with:
           name: release-dmg
-          path: out/Beypilot-macOS.dmg
+          path: out/
           if-no-files-found: error
           retention-days: 7
-      - name: Remove the keychain and key
+      - name: Remove the keychain
         if: always()
         run: |
-          rm -f "$RUNNER_TEMP/cert.p12" "$RUNNER_TEMP/notary.p8"
+          rm -f "$RUNNER_TEMP/cert.p12"
           if [ -f "$RUNNER_TEMP/signing.keychain-db" ]; then security delete-keychain "$RUNNER_TEMP/signing.keychain-db"; fi
 
   appimage:
     name: appimage
     needs: version
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -222,7 +277,7 @@ jobs:
   msi:
     name: msi
     needs: version
-    runs-on: windows-latest
+    runs-on: windows-2025
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -258,17 +313,13 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  release:
-    name: draft-release
+  assemble:
+    name: assemble
     needs: [version, dmg, appimage, msi]
     # Tags only: a manual run builds and checks, and releases nothing.
     if: ${{ !cancelled() && !failure() && github.ref_type == 'tag' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
-    permissions:
-      contents: write       # the draft release
-      id-token: write       # provenance signing
-      attestations: write   # provenance storage
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -302,13 +353,87 @@ jobs:
           sha256sum -- * > ../SHA256SUMS
           mv ../SHA256SUMS SHA256SUMS
           cat SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
-      # Fails on any file that is not an installer, the cask, the SBOM or
-      # SHA256SUMS, and when SHA256SUMS does not match the files exactly.
+      # Fails on any file that is not an installer, the package for SoluxHub,
+      # the cask, the SBOM or SHA256SUMS, and when SHA256SUMS does not match the
+      # files exactly.
       - name: Only release files in dist/
         run: python3 scripts/ci/release_files.py dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: unsigned-release
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  # Runs nothing from this repository: it holds the identity that signs.
+  sign:
+    name: sign
+    needs: assemble
+    if: ${{ !cancelled() && needs.assemble.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      id-token: write       # the run's identity: Sigstore certificates and provenance
+      attestations: write   # provenance storage
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: unsigned-release
+          path: dist
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
         with:
           subject-path: dist/*
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
+        with:
+          cosign-release: v3.1.7
+      # Each signature is read back the way a person would check a download: this
+      # workflow, this tag, this issuer. Sigstore sometimes answers 5xx, so a
+      # failed signature is tried again.
+      - name: Sign every file with Sigstore and verify it
+        working-directory: dist
+        run: |
+          files=(*)
+          for file in "${files[@]}"; do
+            for attempt in 1 2 3 4; do
+              if cosign sign-blob --yes --bundle "$file.sigstore.json" "$file"; then break; fi
+              if [ "$attempt" = 4 ]; then
+                echo "::error::Sigstore did not sign $file in $attempt attempts (status.sigstore.dev)"
+                exit 1
+              fi
+              echo "::warning::Sigstore did not sign $file (attempt $attempt of 4)"
+              sleep $(( attempt * 15 ))
+            done
+            cosign verify-blob \
+              --bundle "$file.sigstore.json" \
+              --certificate-identity "$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              "$file"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: signed-release
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: draft-release
+    needs: sign
+    if: ${{ !cancelled() && needs.sign.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write       # the draft release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: signed-release
+          path: dist
+      - name: Every release file has its Sigstore bundle, and nothing else is in dist/
+        run: python3 scripts/ci/release_files.py dist --signed
       - name: Draft release (never published here)
         env:
           GH_TOKEN: ${{ github.token }}

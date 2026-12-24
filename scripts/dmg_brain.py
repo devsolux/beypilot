@@ -702,25 +702,13 @@ def sign(app: Path, identity: str | None, work: Path) -> None:
 def plan(env: dict[str, str]) -> dict:
     """What build_dmg.sh can do with this environment. Never prints values.
 
-    BEYPILOT_SIGN_ID              "Developer ID Application: Name (TEAMID)" in the login keychain
+    BEYPILOT_SIGN_ID              "Developer ID Application: Name (TEAMID)" in a keychain on the search list
     BEYPILOT_NOTARY_PROFILE       a notarytool keychain profile (xcrun notarytool store-credentials NAME)
-    or BEYPILOT_NOTARY_KEY, BEYPILOT_NOTARY_KEY_ID, BEYPILOT_NOTARY_ISSUER
-                             an App Store Connect API key file (.p8), its key id and issuer id
+    BEYPILOT_NOTARY_KEYCHAIN      the keychain that holds the profile (default: the login keychain)
     """
     identity = env.get("BEYPILOT_SIGN_ID", "").strip()
     profile = env.get("BEYPILOT_NOTARY_PROFILE", "").strip()
-    key = [env.get(k, "").strip() for k in ("BEYPILOT_NOTARY_KEY", "BEYPILOT_NOTARY_KEY_ID", "BEYPILOT_NOTARY_ISSUER")]
-    notary: list[str] = []
-    missing: list[str] = []
-    if profile:
-        notary = ["--keychain-profile", profile]
-    elif all(key):
-        notary = ["--key", key[0], "--key-id", key[1], "--issuer", key[2]]
-    elif any(key):
-        names = ("BEYPILOT_NOTARY_KEY", "BEYPILOT_NOTARY_KEY_ID", "BEYPILOT_NOTARY_ISSUER")
-        missing = [n for n, v in zip(names, key) if not v]
-    else:
-        missing = ["BEYPILOT_NOTARY_PROFILE (or BEYPILOT_NOTARY_KEY, BEYPILOT_NOTARY_KEY_ID, BEYPILOT_NOTARY_ISSUER)"]
+    keychain = env.get("BEYPILOT_NOTARY_KEYCHAIN", "").strip()
     if not identity:
         return {
             "mode": "adhoc",
@@ -728,24 +716,14 @@ def plan(env: dict[str, str]) -> dict:
             "notary": [],
             "why": "BEYPILOT_SIGN_ID is not set: ad-hoc signature, notarization skipped",
         }
-    if not notary and any(key):
-        # Half a notary setup is a mistake, not a choice: stop instead of
-        # shipping an un-notarized build that looks like a release.
-        return {
-            "mode": "error",
-            "identity": identity,
-            "notary": [],
-            "why": "notary key partly set, missing "
-            + ", ".join(missing)
-            + " (set all three, or BEYPILOT_NOTARY_PROFILE, or none)",
-        }
-    if not notary:
+    if not profile:
         return {
             "mode": "signed",
             "identity": identity,
             "notary": [],
-            "why": "missing " + ", ".join(missing) + ": Developer ID signature, notarization skipped",
+            "why": "BEYPILOT_NOTARY_PROFILE is not set: Developer ID signature, notarization skipped",
         }
+    notary = ["--keychain-profile", profile] + (["--keychain", keychain] if keychain else [])
     return {"mode": "notarize", "identity": identity, "notary": notary, "why": "Developer ID, notarize and staple"}
 
 

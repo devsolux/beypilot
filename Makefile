@@ -17,7 +17,7 @@ help:
 	@echo "make doctor      check permissions, keys and models, with fixes in plain words"
 	@echo "make demo        safe dry run in the terminal with the scripted demo model (no key)"
 	@echo "make brain       run the brain on ws://127.0.0.1:8765 (the app starts one by itself)"
-	@echo "make dmg         dist/Beypilot.dmg with the brain inside (scripts/build_dmg.sh)"
+	@echo "make dmg         dist/Beypilot.dmg with the brain inside, and the package for SoluxHub (scripts/build_dmg.sh)"
 	@echo "make dmg-check   mount it and prove the app runs its bundled brain (scripts/check_dmg.sh)"
 	@echo "make bench-speed end of speech to feedback, first action and written answer, offline (scripts/bench_speed.py)"
 	@echo "make bench-report  BENCHMARKS.md from the raw runs in benchmarks/ (scripts/bench_report.py)"
@@ -420,7 +420,7 @@ hooks: git-repo
 # GitHub would run them on a manual run. The macOS and Windows jobs cannot run
 # in act: the DMG builds here (make dmg dmg-check), the MSI on a manual run of
 # the workflow (Actions, Release, Run workflow).
-ACT_FLAGS ?= --container-architecture linux/amd64 -P ubuntu-latest=catthehacker/ubuntu:act-latest
+ACT_FLAGS ?= --container-architecture linux/amd64 -P ubuntu-24.04=catthehacker/ubuntu:act-24.04
 ACT_RELEASE = act workflow_dispatch -W .github/workflows/release.yml $(ACT_FLAGS)
 
 act-list:
