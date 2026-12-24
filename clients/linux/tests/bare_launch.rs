@@ -19,3 +19,18 @@ fn a_run_without_text_builds_no_screen_backend() {
     assert!(stderr.contains("cannot reach the brain"), "{stderr}");
     assert!(!stderr.contains("Beypilot is sharing"), "{stderr}");
 }
+
+/// The release checks ask every finished program for its version, and it
+/// answers without a screen and without looking for a brain.
+#[test]
+fn version_prints_the_version_and_stops() {
+    let out = Command::new(env!("CARGO_BIN_EXE_beypilot-linux"))
+        .arg("--version")
+        .env_remove("DISPLAY")
+        .env_remove("WAYLAND_DISPLAY")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    let said = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(said.trim_end(), concat!("beypilot-linux ", env!("CARGO_PKG_VERSION")));
+}

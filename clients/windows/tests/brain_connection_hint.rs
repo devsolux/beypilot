@@ -13,6 +13,19 @@ fn run(url: &str) -> (Option<i32>, String) {
     (output.status.code(), String::from_utf8(output.stderr).unwrap())
 }
 
+/// The release checks ask every installed program for its version, and it
+/// answers without looking for a brain.
+#[test]
+fn version_prints_the_version_and_stops() {
+    let output = Command::new(env!("CARGO_BIN_EXE_beypilot-windows"))
+        .arg("--version")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(0));
+    let said = String::from_utf8(output.stdout).unwrap();
+    assert_eq!(said.trim_end(), concat!("beypilot-windows ", env!("CARGO_PKG_VERSION")));
+}
+
 #[test]
 fn a_refused_brain_says_how_to_start_one() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
