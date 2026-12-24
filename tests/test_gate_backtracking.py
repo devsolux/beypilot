@@ -28,6 +28,10 @@ CHECKS = {
     "windows": g.windows_deny,
     "windows_ask": g.windows_asks,
 }
+# The processor time of this thread: with other builds running, the time on the
+# wall is mostly waiting and says nothing about a pattern. Windows counts it only
+# in steps of 16 ms.
+CLOCK = time.perf_counter if sys.platform == "win32" else time.thread_time
 # Below this a timing is mostly noise, so growth is not judged on it.
 FLOOR_MS = 0.5
 # Linear growth doubles the time when the input doubles; quadratic is 4x.
@@ -41,15 +45,15 @@ ABORT_MS = 200.0
 def _ms(check, text: str, runs: int = 5) -> float:
     best = float("inf")
     for _ in range(runs):
-        start = time.perf_counter()
+        start = CLOCK()
         check(text)
-        best = min(best, time.perf_counter() - start)
+        best = min(best, CLOCK() - start)
     return best * 1000
 
 
 # Best-of runs for each try: a pair or a cap time fails only when every try
 # fails (other work on the machine makes single timings noisy).
-TRIES = (5, 15, 31)
+TRIES = (5, 15, 31, 61, 121)
 
 
 def _grows(check, small: str, big: str):
@@ -88,7 +92,7 @@ def _sweep(say) -> None:
             for name, check in CHECKS.items():
                 label = f"{name} {prefix!a} + {unit!a}"
                 say(f"case {label}")
-                start = time.perf_counter()
+                start = CLOCK()
                 aborted = next((n for n in DATA["sizes"] if _ms(check, prefix + unit * n, 1) > ABORT_MS), None)
                 if aborted is not None:
                     say(f"slow {label} x {aborted}: over {ABORT_MS} ms")
@@ -106,7 +110,7 @@ def _sweep(say) -> None:
                         say(f"slow {label}: {what} {grown[0]:.2f} -> {grown[1]:.2f} ms")
                 if all(_ms(check, cap_text, runs) > CAP_MS for runs in TRIES):
                     say(f"slow {label}: over {CAP_MS} ms at the cap")
-                took = time.perf_counter() - start
+                took = CLOCK() - start
                 if took > CASE_S:
                     say(f"slow {label}: the case took {took:.1f} s")
     say("done")

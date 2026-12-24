@@ -38,7 +38,7 @@ fn ms(check: Check, text: &str, runs: usize) -> f64 {
 
 /// Best-of runs for each try: a pair or a cap time fails only when every
 /// try fails (other work on the machine makes single timings noisy).
-const TRIES: [usize; 3] = [5, 15, 31];
+const TRIES: [usize; 5] = [5, 15, 31, 61, 121];
 
 /// The two timings when the bigger text grows faster than linear on every try.
 fn grows(check: Check, small: &str, big: &str) -> Option<(f64, f64)> {

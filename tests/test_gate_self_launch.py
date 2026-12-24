@@ -10,6 +10,7 @@ fake decider scores every action 0 (as in the report), so no model is called.
 """
 
 import asyncio
+import sys
 import time
 
 import pytest
@@ -19,6 +20,10 @@ from beypilot.decide.fake import FakeDecider
 from beypilot.safety.gate import LINE_BREAKS, SafetyGate, starts_beypilot_agent
 
 from brain_host import as_brain_host
+
+# Processor time, not the time on the wall, which other builds on the machine
+# lengthen. Windows counts it only in steps of 16 ms.
+CLOCK = time.perf_counter if sys.platform == "win32" else time.thread_time
 
 TERMINAL = 'text area "Terminal"'
 
@@ -175,9 +180,9 @@ def test_the_rule_stays_fast_at_the_type_cap(unit):
     text = (lead + unit * MAX_TYPE_CHARS)[:MAX_TYPE_CHARS]
     best = 1.0
     for _ in range(5):
-        t0 = time.perf_counter()
+        t0 = CLOCK()
         starts_beypilot_agent(text)
-        best = min(best, time.perf_counter() - t0)
+        best = min(best, CLOCK() - t0)
     # About 2-3 ms on a quiet machine, up to about 20 ms on a loaded shared
     # one. A real regression is a backtracking blowup that takes seconds, so
     # 50 ms catches it without failing on a busy runner.

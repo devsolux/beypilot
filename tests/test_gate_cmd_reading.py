@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import sys
 import time
 from pathlib import Path
 
@@ -22,6 +23,10 @@ from beypilot.commands import MAX_TYPE_CHARS, parse_line, quote
 from beypilot.decide.fake import FakeDecider
 from beypilot.safety import gate as g
 from beypilot.safety.cmd_reading import GROWTH, windows_cmd_reading
+
+# Processor time, not the time on the wall, which other builds on the machine
+# lengthen. Windows counts it only in steps of 16 ms.
+CLOCK = time.perf_counter if sys.platform == "win32" else time.thread_time
 
 CASES = json.loads(
     (Path(__file__).resolve().parents[1] / "clients/brain/gate/tests/fixtures/cmd_reading.json").read_text("utf-8")
@@ -92,9 +97,9 @@ def test_a_reading_past_the_limit_is_denied():
 def _seconds(fn, text: str) -> float:
     best = float("inf")
     for _ in range(3):
-        t0 = time.perf_counter()
+        t0 = CLOCK()
         fn(text)
-        best = min(best, time.perf_counter() - t0)
+        best = min(best, CLOCK() - t0)
     return best
 
 
