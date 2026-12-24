@@ -39,7 +39,9 @@ Choose the download for your computer. Each package includes everything you need
 | [Windows preview](#windows-preview) | [Beypilot-windows-x64.msi](https://github.com/devsolux/beypilot/releases/latest/download/Beypilot-windows-x64.msi) | Windows x64 |
 | [Linux preview](#linux-preview) | [Beypilot-linux-x86_64.AppImage](https://github.com/devsolux/beypilot/releases/latest/download/Beypilot-linux-x86_64.AppImage) | x86_64 with X11 or Wayland |
 
-The [release page](https://github.com/devsolux/beypilot/releases/latest) includes the downloads and a `SHA256SUMS` file for checking them. The Mac app has no Apple Developer ID signature yet, and the Windows installer is unsigned.
+The [release page](https://github.com/devsolux/beypilot/releases/latest) includes the downloads and a `SHA256SUMS` file for checking them. Every release has a [Sigstore](https://www.sigstore.dev) bundle for each file. The Mac app has no Apple Developer ID signature yet, and the Windows installer is unsigned.
+
+**Updates:** On the Mac, SoluxHub, the DevSolux launcher, installs Beypilot and its updates. On Windows and Linux, or without SoluxHub, download the new version from the release page. Beypilot itself never looks for updates.
 
 ### macOS
 

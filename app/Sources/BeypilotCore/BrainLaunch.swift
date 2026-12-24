@@ -437,8 +437,8 @@ public enum BrainLaunch {
                           uvCandidates: uvCandidates, exists: exists)
     }
 
-    /// The same interpreter search for any `python ARGS` (the updater runs
-    /// `-m beypilot.cli update ...` with it).
+    /// The same interpreter search for any `python ARGS` (Settings > Privacy
+    /// runs `-m beypilot.cli notes ...` with it).
     public static func pythonCommand(_ pythonArguments: [String], install: Install?, bundlePath: String,
                                      uvCandidates: [String], exists: (String) -> Bool) throws -> Command {
         let cli = pythonArguments

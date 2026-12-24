@@ -35,16 +35,14 @@ import Testing
 }
 
 /// The brain was stopped on purpose while it still started (a new model or
-/// sign-in, which connects again): not a failed start, which would count
-/// towards "go back to the old version" and drop the typed request.
+/// sign-in, which connects again): not a failed start, which would drop the
+/// typed request.
 @MainActor
 @Test func aBrainStoppedWhileItStartedIsNotAFailure() {
     let state = onboardingState()
     state.autoStartBrain = true
     state.brainURL = "ws://127.0.0.1:8765/v1/session"
-    var health: [Bool] = []
-    state.brainHealth = { health.append($0) }
     state.ensureBrain = { _, done in done(.stopped) }
     state.connect()
-    #expect(state.session == nil && state.status == .off && state.brainNote == nil && health.isEmpty)
+    #expect(state.session == nil && state.status == .off && state.brainNote == nil)
 }

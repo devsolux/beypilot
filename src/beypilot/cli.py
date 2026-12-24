@@ -1,4 +1,4 @@
-"""beypilot run | doctor | replay | bench | serve | mcp | update"""
+"""beypilot run | doctor | replay | bench | serve | mcp"""
 
 from __future__ import annotations
 
@@ -1579,9 +1579,6 @@ def build_parser() -> argparse.ArgumentParser:
     mcp = sub.add_parser("mcp", help="expose local brain tools over stdio or HTTP")
     mcp.add_argument("--http", metavar="127.0.0.1:8766")
     mcp.set_defaults(func=cmd_mcp)
-    from .update import add_parser as add_update_parser
-
-    add_update_parser(sub)  # beypilot update check|download (design: src/beypilot/update.py)
 
     notes = sub.add_parser("notes", help="per-app notes: instructions the model follows in one app only")
     notes.add_argument("--config", help="TOML config path")

@@ -42,7 +42,7 @@ final class AppNotesModel: ObservableObject {
             return
         }
         working = true
-        let runner = UpdateCheck.Runner(command: cmd)
+        let runner = BrainRunner(command: cmd)
         work.async { [weak self] in
             let got = runner.run(arguments, timeout: 30).flatMap(AppNotes.parse)
             DispatchQueue.main.async {

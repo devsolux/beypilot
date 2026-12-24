@@ -177,9 +177,6 @@ public final class ClientSession {
 
     var queue: [WireCommand] = []
     var inFlight: WireCommand?
-    /// Input this session started and has not finished: a command queued or
-    /// running, or a key or mouse button still held. Stop clears all of it.
-    public var inputUnfinished: Bool { inFlight != nil || !queue.isEmpty || !executor.held.isEmpty }
     let work = DispatchQueue(label: "beypilot.exec")
     let axWork = DispatchQueue(label: "beypilot.ax")
     public private(set) var live: LiveState?

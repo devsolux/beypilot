@@ -10,13 +10,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `make bench-everyday` runs the everyday requests bench: ten spoken requests on the first try, with a stub model and a simulated Mac, offline. It prints the score and fails when a result changes from the recorded one. What each case checks is in `tests/bench/everyday_requests/README.md`.
+- Each release has `Beypilot-<version>-macos-arm64.app.tar.gz`, the Mac app as SoluxHub installs it, and a Sigstore bundle for every file and for `SHA256SUMS`.
 
 ### Changed
 
+- On the Mac, SoluxHub installs Beypilot's updates. On Windows and Linux, download the new version from the release page.
 - Background mode: after opening an app, the model is told to type or press keys for it straight away, without clicking first. A click in the window in front would send the keys to that app instead.
 - The copyright notice is now `Copyright (c) DevSolux (www.devsolux.com)`, in the license, the Mac app's About page, the README and the website. The license is still MIT.
 - Dependencies are up to date: MCP SDK 2.4.0, Starlette 1.11.2, python-multipart 0.0.37, protobuf 7.37.1, Pygments 2.21.1 and fancy-regex 0.22.0. The Mac app and the Linux AppImage carry a newer build of Python 3.13.18.
 - `BEYPILOT_*` settings that are on or off accept `1`, `true`, `yes`, `on`, `0`, `false`, `no` and `off`. Anything else stops with an error that names the variable; before, it was read as off, which could turn confirmations off.
+
+### Removed
+
+- The update check: "Check for Updates…" in the menu, "Check for updates once a day" in Settings, and the command `beypilot update`. Beypilot no longer looks for new versions itself.
 
 ### Fixed
 
@@ -47,7 +53,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Mac: a button or Return is no longer pressed a second time when the app is slow to answer.
 - Mac: Esc twice takes effect at once while an app is opening, and quitting no longer waits for a brain that is still starting.
 - Mac: Live's voice comes back after you switch headphones or speakers, and "Let the model see Beypilot" applies to the open session.
-- Mac: a brain address on `ws://[::1]` works with "Start the brain automatically". Push to talk with the Mac's own speech recognition gives up after a minute without an answer, and an update check no longer loses its result.
+- Mac: a brain address on `ws://[::1]` works with "Start the brain automatically". Push to talk with the Mac's own speech recognition gives up after a minute without an answer.
 - Windows: a double-click in Background is a real double-click. Drags in Background are refused with a message, because they could not work there.
 - The Windows installer and the Linux AppImage build in folders with a space in the path.
 

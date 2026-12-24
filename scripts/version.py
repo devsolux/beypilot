@@ -26,8 +26,8 @@ from collections.abc import Callable
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# MAJOR.MINOR.PATCH, no leading zeros, no pre-release or build suffix: the Mac
-# updater (UpdateCheck.swift) and the MSI (ProductVersion) accept only that.
+# MAJOR.MINOR.PATCH, no leading zeros, no pre-release or build suffix: SoluxHub,
+# which updates the Mac app, and the MSI (ProductVersion) accept only that.
 SEMVER = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)")
 
 

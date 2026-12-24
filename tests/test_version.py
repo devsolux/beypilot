@@ -1,7 +1,7 @@
 """One version for a release: [project] version in pyproject.toml, and every
 literal copy scripts/version.py writes matches it. The Release workflow refuses a tag that
 does not name it. A copy that lags makes a release that reports the wrong
-version (beypilot --version, the MSI, the Mac updater)."""
+version (beypilot --version, the MSI, SoluxHub on the Mac)."""
 
 from __future__ import annotations
 
