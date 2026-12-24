@@ -11,12 +11,12 @@ make check-windows      # type-check the real Windows backends from any OS (need
 make test-linux         # Linux crate only
 make check-linux        # type-check the Linux backends for x86_64 Linux from any OS (rustup target)
 make e2e-linux          # Linux only: real backends against Xvfb, at-spi2-core and GTK windows
-make appimage-linux     # Linux x86_64 only: AppImage with the bundled brain (never published)
+make appimage-linux     # Linux only: the AppImage with the bundled brain, for this processor
 make build-clients      # release binaries
 ```
 
-The Windows client's real backends, its fixture app, end-to-end test and MSI
-packaging: `windows/README.md`.
+The Windows client's real backends, its fixture app, end-to-end test and
+installer: `windows/README.md`.
 
 Every test runs on any OS: the OS seams (`core/src/backend.rs`: capture,
 accessibility, input, process identity) have fakes (`core/src/fakes.rs`) that
@@ -91,9 +91,18 @@ What has run where:
   `pipewire` module.
 - Real Linux (Ubuntu 24.04, Xvfb, throwaway machine): `scripts/e2e.sh`
   passes, and `pw.rs` type-checks against libpipewire. The Wayland portals
-  at runtime have not run; the AppImage script has run there (see the PR).
+  at runtime have not run.
+- The finished AppImage: `linux/packaging/check-appimage.sh` starts it on
+  Debian, Fedora and AlmaLinux in containers and runs one dry-run task on a
+  virtual display.
 - Wayland Private mode: the portal does not say which process owns the
   window the user picked, so the binding is the user's pick in the dialog.
+
+The AppImage (`linux/packaging/build-appimage.sh`, x86_64 and aarch64) needs
+glibc 2.39 or later and nothing else: it has its own static runtime, so no FUSE
+library, and its own Python. The client uses the system's `libpipewire`, and the
+copy in the file where there is none. It does not update itself and creates no
+menu entry; SoluxHub does both.
 
 The AppImage script remaps build paths in the binary (`--remap-path-prefix`),
 drops pip's `direct_url.json`, and fails if the home or repo path appears in

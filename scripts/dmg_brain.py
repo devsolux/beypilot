@@ -1,4 +1,4 @@
-"""Build helper for Beypilot.dmg: the bundled brain, its signature, the notary plan.
+"""Build helper for the Mac app: the bundled brain, its signature, the notary plan.
 
 Called by scripts/build_dmg.sh; each step is a subcommand so it can be run
 and tested on its own:
@@ -11,8 +11,8 @@ and tested on its own:
                                                                scripts/brain-lock-windows.txt and
                                                                scripts/brain-lock-linux.txt (needs uv)
     python3 scripts/dmg_brain.py leaks  --app APP              fail if the build root or home folder is inside APP
-    python  scripts/dmg_brain.py check-lock   --target T       T's lock matches the pins (build-msi.ps1: windows,
-                                                               build-appimage.sh: linux)
+    python  scripts/dmg_brain.py check-lock   --target T       T's lock matches the pins (windows: clients/windows/
+                                                               packaging/build.py, linux: build-appimage.sh)
     python  scripts/dmg_brain.py check-report --target T --report FILE
                                                                pip installed exact pins only (same callers)
 
@@ -30,7 +30,6 @@ import argparse
 import hashlib
 import json
 import os
-import plistlib
 import re
 import shutil
 import subprocess
@@ -57,7 +56,7 @@ RUNTIME_URL = (
 )
 
 LOCK = ROOT / "scripts" / "brain-lock.txt"  # every wheel the brain installs, by SHA-256
-# The Windows MSI's brain (clients/windows/packaging/build-msi.ps1): base
+# The Windows installer's brain (clients/windows/packaging/build.py): base
 # dependencies only, for the python.org embeddable Python's minor version.
 WINDOWS_LOCK = ROOT / "scripts" / "brain-lock-windows.txt"
 WINDOWS_PY_MINOR = "3.13"
@@ -68,6 +67,7 @@ INDEX_URL = "https://pypi.org/simple"
 BRAIN_DIR = "Contents/Resources/brain"  # inside Beypilot.app
 PY_REL = "python/bin/python3"  # inside BRAIN_DIR; BrainLaunch.swift uses the same path
 PY_MINOR = ".".join(RUNTIME["python"].split(".")[:2])
+ARCH = "arm64"  # the only processor the runtime above is built for
 
 # Parts of the runtime the brain never uses: GUI toolkits, test suites,
 # headers, the static library, installers, and their command-line tools.
@@ -278,7 +278,7 @@ def check_target_lock(target: str, root: Path = ROOT) -> dict[str, str]:
 
 def write_lock(root: Path = ROOT, target: str = "macos") -> None:
     """Regenerate a hash lock (scripts/brain-lock.txt for the DMG,
-    scripts/brain-lock-windows.txt for the MSI, scripts/brain-lock-linux.txt
+    scripts/brain-lock-windows.txt for Windows, scripts/brain-lock-linux.txt
     for the AppImage) from pyproject.toml's exact pins
     with uv (hashes from PyPI only, no config files, no resolution of extra deps)."""
     lock_path, uv_platform, _, _, minor = TARGETS[target]
@@ -393,8 +393,23 @@ def git_head(root: Path) -> str:
         return ""
 
 
-def stage(app: Path, cache: Path, root: Path = ROOT) -> Path:
-    tarball = fetch(cache)
+def thin(brain: Path) -> int:
+    """Cut every universal library down to the processor of this build. Some
+    wheels carry Intel code too, and the app is for Apple silicon only."""
+    count = 0
+    for path in sorted(p for p in brain.rglob("*") if is_macho(p)):
+        archs = subprocess.run(["lipo", "-archs", path], capture_output=True, text=True, check=True).stdout.split()
+        if archs == [ARCH]:
+            continue
+        if ARCH not in archs:
+            raise SystemExit(f"error: {path.relative_to(brain)} has no {ARCH} code ({' '.join(archs)})")
+        subprocess.run(["lipo", path, "-thin", ARCH, "-output", path], check=True)
+        count += 1
+    return count
+
+
+def stage(app: Path, cache_dir: Path, root: Path = ROOT) -> Path:
+    tarball = fetch(cache_dir)
     brain = app / BRAIN_DIR
     shutil.rmtree(brain, ignore_errors=True)
     brain.mkdir(parents=True)
@@ -407,7 +422,7 @@ def stage(app: Path, cache: Path, root: Path = ROOT) -> Path:
     py = brain / PY_REL
     log(f"runtime unpacked: {subprocess.run([py, '--version'], capture_output=True, text=True).stdout.strip()}")
 
-    work = cache.parent / "pip"
+    work = cache_dir.parent / "pip"
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
     report_path = work / "report.json"
@@ -426,6 +441,7 @@ def stage(app: Path, cache: Path, root: Path = ROOT) -> Path:
     check_lock(parse_lock(LOCK.read_text(encoding="utf-8")), pins)
     env = {k: v for k, v in os.environ.items() if not k.startswith(("PIP_", "PYTHON"))}
     env.update(PIP_CONFIG_FILE=os.devnull, PIP_NO_INPUT="1", TMPDIR=str(work))  # scratch stays in the build folder
+    cache = os.environ.get("BEYPILOT_PIP_CACHE")  # downloads only: every wheel is checked against the lock
     common = [
         "-I",
         "-m",
@@ -433,7 +449,7 @@ def stage(app: Path, cache: Path, root: Path = ROOT) -> Path:
         "install",
         "--quiet",
         "--disable-pip-version-check",
-        "--no-cache-dir",
+        *(["--cache-dir", cache] if cache else ["--no-cache-dir"]),
         "--no-compile",
         "--no-warn-script-location",
         "--no-deps",
@@ -468,6 +484,7 @@ def stage(app: Path, cache: Path, root: Path = ROOT) -> Path:
     strip_install_paths(brain / "python")
 
     prune(brain / "python")
+    log(f"cut {thin(brain)} universal libraries down to {ARCH}")
     # Byte-compile once at build time. unchecked-hash: the cache stays valid
     # wherever the app is copied, and the brain runs with -B so it never
     # writes inside the signed bundle. -s/-p: the .pyc files record paths
@@ -653,34 +670,22 @@ def macho_files(brain: Path) -> tuple[list[Path], list[Path]]:
     return libs, exes
 
 
-def brain_entitlements(adhoc: bool, out_dir: Path) -> Path:
-    """The brain's own entitlements. With a Developer ID every library shares
-    the team ID, so library validation stays on; an ad-hoc signature has no
-    team ID, so the ad-hoc build turns it off for the brain only."""
-    base = plistlib.loads((ROOT / "app/Resources/Brain.entitlements").read_bytes())
-    if adhoc:
-        base["com.apple.security.cs.disable-library-validation"] = True
-    out_dir.mkdir(parents=True, exist_ok=True)
-    path = out_dir / ("Brain-adhoc.entitlements" if adhoc else "Brain.entitlements")
-    path.write_bytes(plistlib.dumps(base))
-    return path
-
-
 def codesign_args(identity: str | None, entitlements: Path | None = None) -> list[str]:
-    args = ["codesign", "--force", "--options", "runtime"]
+    """With a Developer ID: hardened runtime and a timestamp. An ad-hoc
+    signature has neither: it has no team, so under the hardened runtime macOS
+    would refuse to load the brain's own libraries."""
+    args = ["codesign", "--force", "--sign", identity or "-"]
     if identity:
-        args += ["--timestamp", "--sign", identity]
-    else:
-        args += ["--sign", "-"]
+        args += ["--options", "runtime", "--timestamp"]
     if entitlements:
         args += ["--entitlements", str(entitlements)]
     return args
 
 
-def sign(app: Path, identity: str | None, work: Path) -> None:
+def sign(app: Path, identity: str | None) -> None:
     brain = app / BRAIN_DIR
     libs, exes = macho_files(brain)
-    ents = brain_entitlements(identity is None, work)
+    ents = ROOT / "app/Resources/Brain.entitlements"
     for chunk in range(0, len(libs), 64):
         subprocess.run(
             codesign_args(identity) + [str(p) for p in libs[chunk : chunk + 64]],
@@ -694,7 +699,7 @@ def sign(app: Path, identity: str | None, work: Path) -> None:
     subprocess.run(["codesign", "--verify", "--strict", "--deep", str(app)], check=True)
     log(
         f"signed {len(libs)} libraries, {len(exes)} brain executables and the app "
-        f"({'Developer ID' if identity else 'ad-hoc'}, hardened runtime)"
+        f"({'Developer ID, hardened runtime, timestamp' if identity else 'ad hoc'})"
     )
 
 
@@ -739,7 +744,6 @@ def main(argv: list[str] | None = None) -> int:
     g = sub.add_parser("sign")
     g.add_argument("--app", type=Path, required=True)
     g.add_argument("--identity", default="")
-    g.add_argument("--work", type=Path, required=True)
     p = sub.add_parser("plan")
     p.add_argument("--field", choices=["mode", "identity", "notary", "why"])
     sub.add_parser("lock")
@@ -751,7 +755,7 @@ def main(argv: list[str] | None = None) -> int:
     k = sub.add_parser("leaks")
     k.add_argument("--app", type=Path, required=True)
     a = ap.parse_args(argv)
-    for name in ("app", "cache", "work"):
+    for name in ("app", "cache"):
         if getattr(a, name, None) is not None:
             setattr(a, name, getattr(a, name).resolve())
     if a.cmd == "fetch":
@@ -759,7 +763,7 @@ def main(argv: list[str] | None = None) -> int:
     elif a.cmd == "stage":
         stage(a.app, a.cache)
     elif a.cmd == "sign":
-        sign(a.app, a.identity or None, a.work)
+        sign(a.app, a.identity or None)
     elif a.cmd == "lock":
         for target in TARGETS:
             write_lock(target=target)

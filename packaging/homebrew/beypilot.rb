@@ -1,12 +1,13 @@
 # Homebrew cask template, filled at release: the Release workflow sets `version`
-# and `sha256` (the SHA-256 of Beypilot-macOS.dmg as listed in SHA256SUMS) and
-# attaches the filled beypilot.rb to the release. The zero placeholder below
-# never matches a real download, so an unfilled cask fails closed.
+# and `sha256` (the SHA-256 of the DMG as listed in SHA256SUMS) and attaches the
+# filled file to the release as Beypilot-<version>-homebrew-cask.rb. In a tap its
+# name is beypilot.rb. The zero placeholder below never matches a real download,
+# so an unfilled cask fails closed.
 cask "beypilot" do
   version "0.0.0"
   sha256 "0000000000000000000000000000000000000000000000000000000000000000"
 
-  url "https://github.com/devsolux/beypilot/releases/download/v#{version}/Beypilot-macOS.dmg",
+  url "https://github.com/devsolux/beypilot/releases/download/v#{version}/Beypilot-#{version}-macos-aarch64.dmg",
       verified: "github.com/devsolux/beypilot/"
   name "Beypilot"
   desc "Open-source voice and screen agent that clicks and types in your apps"

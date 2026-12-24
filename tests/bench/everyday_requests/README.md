@@ -72,7 +72,7 @@ make bench-everyday
 ```
 
 This prints one line per case and the score line. The bench also runs with
-the rest of the Python tests (`make test-python`, `make ci`). To run one case:
+the rest of the Python tests (`make test-python`). To run one case:
 
 ```sh
 .venv/bin/python -m pytest -p no:cacheprovider -s "tests/bench/everyday_requests/test_everyday_requests.py::test_everyday_request_first_try[press-7]"

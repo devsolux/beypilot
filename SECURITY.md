@@ -16,9 +16,9 @@ Please report privately to the maintainers (open a private security advisory on 
 - **No remote telemetry.** Timing logs are local JSONL files under `runs/`. Nothing is sent anywhere except the model and decision providers you configure.
 - **No keys on disk.** Keys are read from environment variables at call time. Config files only name the variable. Logs record variable names, never values. Provider error messages are reduced to the error text.
 - **Pinned dependencies.** Exact versions in `pyproject.toml`, hashed locks for the bundled brain, checksums in `Cargo.lock`.
-- **No updater.** Beypilot never looks for, downloads or installs a new version. On the Mac, SoluxHub does; elsewhere you download it from the release page.
-- **Signed releases.** The Release workflow signs every file and `SHA256SUMS` with Sigstore, so a download can be traced to this repository and its tag (CONTRIBUTING.md, "Releasing").
-- **Local security gate.** Every push runs `make ci` through the pre-push hook: secret scan (gitleaks), known-vulnerability audit (pip-audit, cargo-deny, trivy), workflow lint (actionlint, zizmor) and the leak scan. `make schedule-audit` repeats the audit weekly on the maintainer's Mac. GitHub Actions only builds releases, with a read-only token by default and every action pinned by commit.
+- **No updater.** Beypilot never looks for, downloads or installs a new version. SoluxHub, the DevSolux launcher, does, or you download it from the release page.
+- **Signed releases.** The Release workflow signs every file and `SHA256SUMS` with Sigstore, so a download can be traced to this repository and its tag (CONTRIBUTING.md, "Checks and releases").
+- **Checked before every release.** Every commit is searched for secrets (gitleaks) by the pre-commit hook. Before a tag, `make release-check` runs every test, the secret scan of the whole history, the known-vulnerability audit (pip-audit, cargo-deny, trivy) and the workflow checks (actionlint, zizmor), and `make release-tag` refuses a commit that did not pass. GitHub Actions only builds releases: a read-only token by default, every action pinned by commit, and only a job that runs no code from the repository can sign or publish.
 
 ## What you should know
 

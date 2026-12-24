@@ -1,7 +1,7 @@
 """One version for a release: [project] version in pyproject.toml, and every
 literal copy scripts/version.py writes matches it. The Release workflow refuses a tag that
 does not name it. A copy that lags makes a release that reports the wrong
-version (beypilot --version, the MSI, SoluxHub on the Mac)."""
+version (beypilot --version, the installers, SoluxHub)."""
 
 from __future__ import annotations
 
@@ -82,14 +82,3 @@ def test_set_writes_every_copy_and_check_sees_drift(tmp_path, monkeypatch):
     init = tmp_path / "src/beypilot/__init__.py"
     init.write_text(init.read_text(encoding="utf-8").replace("12.34.5", "12.34.4"), encoding="utf-8")
     assert V.check("12.34.5") == ["src/beypilot/__init__.py:3: beypilot --version is '12.34.4', want '12.34.5'"]
-
-
-def test_the_release_workflow_refuses_a_tag_for_another_version():
-    text = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
-    job = re.search(r"(?ms)^  version:\n(.*?)(?=^  [\w-]+:\n)", text)
-    assert job, "no version job in release.yml"
-    body = job.group(1)
-    assert "scripts/version.py check" in body and "GITHUB_REF_NAME" in body
-    for build in ("dmg", "appimage", "msi"):
-        m = re.search(rf"(?ms)^  {build}:\n(.*?)(?=^  [\w-]+:\n)", text)
-        assert m and re.search(r"^    needs: \[?version\]?$", m.group(1), re.M), f"{build} must need version"

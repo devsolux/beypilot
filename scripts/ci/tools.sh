@@ -1,11 +1,13 @@
 #!/bin/sh
-# Install the pinned tools the CI gate (make ci) runs, into .tools/ in this
+# Install the pinned tools the local checks run (Makefile), into .tools/ in this
 # checkout. Nothing global, nothing unpinned:
 #   .tools/venv  ruff, mypy, pip-audit, zizmor from scripts/ci/requirements-tools.txt
 #                (exact versions, every file checked against its SHA-256)
 #   .tools/bin   gitleaks, actionlint, cargo-deny release binaries, each
 #                checked against the SHA-256 below before it is unpacked
 # Re-running is cheap: a stamp per tool skips what is already in place.
+# With BEYPILOT_TOOLS_OFFLINE=1 (the pre-commit hook) nothing is downloaded: a
+# missing or outdated tool stops with the command that installs it.
 # macOS on Apple silicon and Linux x86_64 (the CI runners and dev Macs).
 set -eu
 
@@ -53,6 +55,14 @@ case "$(uname -s)-$(uname -m)" in
     ;;
 esac
 
+# need <what>: about to download it.
+need() {
+  if [ -n "${BEYPILOT_TOOLS_OFFLINE-}" ]; then
+    echo "$1 is missing or outdated in .tools: run make tools" >&2
+    exit 1
+  fi
+}
+
 sha256_of() {
   if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi
 }
@@ -77,6 +87,7 @@ binary() {
   if [ "$tool" != all ] && [ "$tool" != "$1" ]; then return 0; fi
   stamp="$BIN/.$1-$2"
   if [ -x "$BIN/$1" ] && [ -f "$stamp" ]; then return 0; fi
+  need "$1 $2"
   archive=$(basename "$3")
   fetch "$3" "$4" "$archive"
   # Different make prerequisites can now run in parallel.
@@ -107,6 +118,7 @@ REQS="$ROOT/scripts/ci/requirements-tools.txt"
 VENV="$TOOLS/venv"
 want=$(sha256_of "$REQS")
 if [ ! -x "$VENV/bin/python" ] || [ "$(cat "$VENV/.reqs-sha256" 2>/dev/null || true)" != "$want" ]; then
+  need "the Python tools (scripts/ci/requirements-tools.txt)"
   rm -rf "$VENV"
   if command -v uv >/dev/null 2>&1; then
     uv venv --quiet --python ">=3.13" "$VENV"

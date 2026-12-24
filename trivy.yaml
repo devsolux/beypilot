@@ -1,15 +1,10 @@
-# Trivy settings for this repo. `trivy fs .` from the root loads this file, so a
-# scan by hand is the same as `make ci-trivy` (part of make security and make
-# audit, and of the pre-push hook). Secrets are gitleaks' job (make ci-secrets).
-# A reviewed false positive or accepted risk goes in .trivyignore with its reason.
-severity:
-  - HIGH
-  - CRITICAL
-exit-code: 1
+# What a scan of this folder leaves out: build output and tools that git
+# ignores, which trivy would search too. `make ci-trivy` (part of make security
+# and make audit) passes the rest on the command line: vulnerabilities and
+# misconfigurations, HIGH and CRITICAL, exit code 1. Secrets are gitleaks' job
+# (make ci-secrets). An accepted finding goes in .trivyignore with its reason
+# and the date of its next review.
 scan:
-  scanners:
-    - vuln
-    - misconfig
   skip-dirs:
     - .venv
     - .tools
@@ -20,5 +15,3 @@ scan:
     - app/build
     - clients/target
     - clients/windows/packaging/out
-vulnerability:
-  ignore-unfixed: true

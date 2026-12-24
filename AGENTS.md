@@ -30,19 +30,26 @@ every client keeps), [protocol/README.md](protocol/README.md),
 
 | Task | Command |
 | --- | --- |
-| Dev environment (`.venv`, Python 3.13) | `make venv` |
+| New clone: `.venv` (Python 3.13), pinned tools, pre-commit hook | `make setup` |
 | Python tests | `make test-python`, or one file: `.venv/bin/python -m pytest -p no:cacheprovider tests/test_x.py` |
 | Swift tests | `make test-swift`, or `app/scripts/test.sh --filter Name` |
 | Rust clients | `make test-clients`; type-check other OSes: `make check-windows`, `make check-linux` |
 | Protocol against every implementation | `make test-protocol` |
-| Format and safe lint fixes | `make fmt` |
+| Format and safe lint fixes | `make fmt`; lint only: `make ci-lint` |
 | Diagnose a local setup | `make doctor` |
 | Safe end-to-end dry run, no key | `make demo` |
-| Full merge gate (about 15 minutes) | `make ci`; also `make security`, `make audit` |
+| Before a release, only on request | `make release-check` (`make ci`, `make security`, `make audit` and the release checks) |
 
 Run the narrowest check that proves a change first, then the suite of the
-part you touched. `make ci` is the merge gate and runs on pre-push; run it
-before calling a change done when you can.
+part you touched. That is enough for a commit and a push.
+
+## Checks and releases
+
+- Do not run `make ci`, `make security`, `make audit` or `make release-check` for a commit, a push or at the end of a task. Run them only when the owner asks for a release or asks for one of them by name. The only exception: after you changed one of these commands, run it once.
+- While working, run only the formatter, linter and tests of the part you changed. Report exactly which ones ran.
+- The pre-commit hook checks format and secrets in seconds. Never skip it with `--no-verify`. There is no pre-push hook.
+- Release, only when the owner asks for it: set version and changelog, commit, `make release-check`, `make release-tag`, push the branch, push only this tag. Stop if a check fails.
+- GitHub Actions is only for releases and deployments. Never add a trigger for branches, pull requests or a schedule.
 
 ## Hard rules
 
@@ -78,7 +85,7 @@ before calling a change done when you can.
   keeps the same codes and order. Examples in docs use `de`.
 - **Dependencies are pinned exactly:** `==` in `pyproject.toml` with a comment
   saying why, `=x.y.z` plus `Cargo.lock` and `--locked` in Rust. A new
-  dependency needs a reason and a clean `make audit`. Providers use `httpx`
+  dependency needs a reason and a clean `make ci-deps`. Providers use `httpx`
   directly, never a vendor SDK.
 - **Icons:** only `packaging/icons/beypilot-{light,dark}.png` are drawn.
   `make icons` writes every other icon; commit both together.
@@ -88,9 +95,11 @@ before calling a change done when you can.
   mirror the Python safety gate and line grammar against recorded fixtures.
   A change to either side runs `make test-gate-parity` or
   `make test-lines-parity`.
-- **CI is local:** GitHub Actions only builds releases (a `v*` tag or a manual
-  run). Do not add workflows for pushes, pull requests or schedules;
-  `make ci-workflows` checks the policy.
+- **One workflow:** `.github/workflows/release.yml` builds, signs and publishes
+  a release for a pushed `v*` tag; a manual start is a dry run.
+  `make ci-workflows` checks the policy (triggers, pins, permissions).
+- **Release files:** their names are in `scripts/release/files.py`, nowhere
+  else. SoluxHub installs them and holds the only updater; Beypilot has none.
 - **Website:** one page, `docs/index.html`, checked by
   `tests/test_site_facts.py`. It describes Beypilot on its own terms, with no
   comparisons to other products.

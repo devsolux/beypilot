@@ -1,28 +1,17 @@
-# The only GitHub Actions workflow. CI, tests and security scans run locally
-# (make ci, make security, make audit; the pre-commit and pre-push hooks in
-# .pre-commit-config.yaml), never on GitHub-hosted runners.
+# The only workflow of this repository: it builds, signs and publishes a release.
+# Tests, linting and security scans run locally (make release-check), never here.
+# How a release is made, and what each secret does: CONTRIBUTING.md, "Checks and
+# releases".
 #
-# On a v* tag: build the downloads whose build scripts are in the tree, then
-# a DRAFT release with them, SHA256SUMS, an SBOM, a Sigstore bundle for every
-# file and build provenance attestations. Never publishes: a maintainer reads
-# the draft and publishes it.
-# Run by hand (workflow_dispatch): build and check the Windows MSI and the
-# Linux AppImage only (the two that cannot be built on a Mac), as workflow
-# artifacts; no DMG, no release. The DMG builds locally: make dmg dmg-check.
-#   Beypilot-macOS.dmg              scripts/build_dmg.sh, checked by scripts/check_dmg.sh
-#   Beypilot-<version>-macos-arm64.app.tar.gz
-#                                   the same app for SoluxHub, which installs and updates it
-#   Beypilot-linux-x86_64.AppImage  clients/linux/packaging/build-appimage.sh
-#   Beypilot-windows-x64.msi        clients/windows/packaging/build-msi.ps1 (bundles the
-#                                   pinned python.org embeddable Python, signed by the PSF)
-# How the Mac app is signed depends on five secrets in the `release` environment:
-#   1. APPLE_ID, APPLE_PASSWORD (app-specific), APPLE_TEAM_ID, APPLE_CERTIFICATE (base64 of
-#      the Developer ID Application .p12) and APPLE_CERTIFICATE_PASSWORD: signed with
-#      the hardened runtime, notarized and stapled.
-#   2. Only the certificate and its password: signed the same way, not notarized.
-#   3. No certificate: ad-hoc signed. Its Sigstore bundle is the only proof of origin.
-# Part of a set fails the job. The identity is the one Developer ID Application
-# certificate in the .p12.
+# A pushed tag v1.2.3 releases. A manual start is a dry run: it builds, signs and
+# checks everything and keeps the files as artifacts for five days, but it never
+# touches a release, whichever branch or tag it is started on.
+#
+# prepare -> build-* -> check-* -> collect -> sign -> publish
+#
+# Only the steps that sign see a secret, only `sign` has an identity for
+# Sigstore, and only `publish` may write to the repository. Those two run no code
+# from it.
 name: Release
 
 on:
@@ -37,419 +26,649 @@ concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
+defaults:
+  run:
+    shell: bash # with -eo pipefail
+
 env:
   RUST_TOOLCHAIN: "1.100.1"
+  # 3.13.17 is the last 3.13 with Windows files on python.org, and it exists for
+  # every runner below.
+  PYTHON_VERSION: "3.13.17"
 
 jobs:
-  # pyproject.toml's [project] version is the one source of the version
-  # (scripts/version.py writes every copy; tests/test_version.py and make version-check hold them
-  # equal). A tag must name it, or the app, the brain and the installers would
-  # report different versions and SoluxHub would refuse the Mac app.
-  version:
-    name: version
+  # Short, and first: a release that cannot work stops before anything is built.
+  prepare:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
+    # The secrets are in the environment `release`, which only tags v* may use. A
+    # dry run does not use it and signs like a project without secrets.
+    environment: ${{ github.event_name == 'push' && 'release' || '' }}
     outputs:
-      version: ${{ steps.read.outputs.version }}
+      version: ${{ steps.ready.outputs.version }}
+      macos: ${{ steps.plan.outputs.macos }}
+      notary: ${{ steps.plan.outputs.notary }}
+      windows: ${{ steps.plan.outputs.windows }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: The pyproject.toml version is MAJOR.MINOR.PATCH, every copy matches it, and a tag is v<version>
-        id: read
+          fetch-depth: 0 # is the tagged commit on the default branch?
+      - name: Is this commit ready to become a release?
+        id: ready
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          python3 scripts/version.py check
-          version="$(python3 scripts/version.py show)"
-          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
-            echo "::error::tag $GITHUB_REF_NAME does not match pyproject.toml (v$version): run make set-version V=X.Y.Z before tagging"
-            exit 1
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-
-  dmg:
-    name: dmg
-    needs: version
-    # Tags only: a manual run skips the DMG, which builds on a Mac (make dmg).
-    if: github.ref_type == 'tag'
-    runs-on: macos-26
-    timeout-minutes: 90
-    # The signing and notary secrets live in this environment only (Settings,
-    # Environments, release), so no other job or workflow can read them.
-    environment: release
-    steps:
-      # Only whether a secret is set reaches this step, never its value. Part of
-      # a set would ship a build that is signed but blocked by Gatekeeper, or
-      # quietly unsigned: refuse it instead.
-      - name: Choose how the Mac app is signed
-        id: signing
+          mode=dry-run
+          if [ "$GITHUB_EVENT_NAME" = push ]; then mode=tag; fi
+          python3 scripts/release/ready.py "$mode"
+      # Learns only whether a value is set, never the value.
+      - name: Decide how each platform is signed
+        id: plan
         env:
           HAS_APPLE_ID: ${{ secrets.APPLE_ID != '' && 1 || 0 }}
           HAS_APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD != '' && 1 || 0 }}
           HAS_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID != '' && 1 || 0 }}
           HAS_APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE != '' && 1 || 0 }}
           HAS_APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD != '' && 1 || 0 }}
+          HAS_APPLE_API_KEY: ${{ secrets.APPLE_API_KEY != '' && 1 || 0 }}
+          HAS_APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER != '' && 1 || 0 }}
+          HAS_APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY != '' && 1 || 0 }}
+          HAS_AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID != '' && 1 || 0 }}
+          HAS_AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID != '' && 1 || 0 }}
+          HAS_AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET != '' && 1 || 0 }}
+          HAS_AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT != '' && 1 || 0 }}
+          HAS_AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT != '' && 1 || 0 }}
+          HAS_AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE != '' && 1 || 0 }}
+        run: python3 scripts/release/plan.py
+      - name: Write the release notes
+        env:
+          MACOS_PLAN: ${{ steps.plan.outputs.macos }}
+          WINDOWS_PLAN: ${{ steps.plan.outputs.windows }}
         run: |
-          # Prints which of the named secrets are not set.
-          missing() {
-            for name in "$@"; do
-              if [ "$(printenv "HAS_$name")" = 0 ]; then printf ' %s' "$name"; fi
-            done
-          }
-          login=$(( HAS_APPLE_ID + HAS_APPLE_PASSWORD + HAS_APPLE_TEAM_ID ))
-          certificate=$(( HAS_APPLE_CERTIFICATE + HAS_APPLE_CERTIFICATE_PASSWORD ))
-          if [ "$login" != 0 ] && [ "$login" != 3 ]; then
-            echo "::error::The Apple ID secrets are only partly set. Missing:$(missing APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID). Set all three or none."
-            exit 1
-          fi
-          if [ "$certificate" = 1 ]; then
-            echo "::error::The certificate secrets are only partly set. Missing:$(missing APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD). Set both or none."
-            exit 1
-          fi
-          if [ "$certificate" = 2 ] && [ "$login" = 3 ]; then
-            macos=notarized
-          elif [ "$certificate" = 2 ]; then
-            macos=certificate
-            echo "::warning::APPLE_ID, APPLE_PASSWORD and APPLE_TEAM_ID are not set: the Mac app is signed with the certificate, but not notarized"
-          else
-            macos=cosign
-            echo "::warning::APPLE_CERTIFICATE is not set: the Mac app is ad-hoc signed, and its Sigstore bundle is the only proof of origin"
-            if [ "$login" = 3 ]; then
-              echo "::warning::APPLE_ID, APPLE_PASSWORD and APPLE_TEAM_ID go unused: Apple notarizes only apps signed with the Developer ID certificate in APPLE_CERTIFICATE"
-            fi
-          fi
-          echo "macos=$macos" >> "$GITHUB_OUTPUT"
-          echo "macOS signing: $macos" >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+          python3 scripts/release/notes.py notes.md
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: notes
+          path: notes.md
+          if-no-files-found: error
+          retention-days: 5
+
+  build-macos:
+    needs: prepare
+    runs-on: macos-26
+    # Apple gets up to 30 minutes for the app and again for the DMG.
+    timeout-minutes: 120
+    environment: ${{ github.event_name == 'push' && 'release' || '' }}
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      BEYPILOT_PIP_CACHE: ${{ github.workspace }}/.scratch/pip
+      VERSION: ${{ needs.prepare.outputs.version }}
+      MACOS_PLAN: ${{ needs.prepare.outputs.macos }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.13"
-      - name: Is the DMG build in this tree?
-        id: has
-        run: |
-          if [ -x scripts/build_dmg.sh ]; then echo "dmg=true" >> "$GITHUB_OUTPUT"
-          else echo "dmg=false" >> "$GITHUB_OUTPUT"; echo "::notice::no scripts/build_dmg.sh: no DMG in this release"; fi
+          python-version: ${{ env.PYTHON_VERSION }}
+      # SoluxHub refuses an update whose signature is weaker than the installed one.
+      - name: The signature is not weaker than in the newest release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release/mac_app.py previous "$MACOS_PLAN"
+      - name: Restore downloads and build output
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            app/.build
+            build/dmg/cache
+            .scratch/pip
+          key: macos-aarch64-xcode26.6-${{ hashFiles('app/Package.swift', 'scripts/brain-lock.txt', 'scripts/dmg_brain.py') }}
+      - name: Build the app, unsigned
+        run: scripts/build_dmg.sh --stage
+      # A run for a tag can read only what a run on the default branch saved.
+      - name: Save downloads and build output
+        if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            app/.build
+            build/dmg/cache
+            .scratch/pip
+          key: ${{ steps.cache.outputs.cache-primary-key }}
       - name: Signing certificate into a temporary keychain
-        if: steps.has.outputs.dmg == 'true' && steps.signing.outputs.macos != 'cosign'
+        if: env.MACOS_PLAN != 'adhoc'
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
         run: |
-          kc="$RUNNER_TEMP/signing.keychain-db"
-          kcpw="$(uuidgen)"
-          printf '%s' "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/cert.p12"
-          security create-keychain -p "$kcpw" "$kc"
-          # Stays open for the whole job: notarytool reads its login from here too.
-          security set-keychain-settings -lut 5400 "$kc"
-          security unlock-keychain -p "$kcpw" "$kc"
-          security import "$RUNNER_TEMP/cert.p12" -k "$kc" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
-          security set-key-partition-list -S apple-tool:,apple: -s -k "$kcpw" "$kc" >/dev/null
-          security list-keychains -d user -s "$kc" login.keychain-db
-          rm -f "$RUNNER_TEMP/cert.p12"
-          # The one Developer ID Application certificate the .p12 holds (its name is not a secret).
-          identity="$(security find-identity -p codesigning "$kc" \
-            | sed -n 's/^ *[0-9][0-9]*) [0-9A-F]* "\(Developer ID Application: .*\)"$/\1/p' | sort -u)"
-          n="$(printf '%s' "$identity" | grep -c . || true)"
-          if [ "$n" != 1 ]; then
-            echo "::error::APPLE_CERTIFICATE holds $n Developer ID Application identities, expected 1"
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(uuidgen)"
+          printf '%s' "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security create-keychain -p "$password" "$keychain"
+          # Open for the whole job: notarytool reads its login from here too.
+          security set-keychain-settings -lut 7200 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm -f "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          # -v: only valid identities, so an expired certificate stops here. The
+          # name of the identity is not a secret.
+          identities="$(security find-identity -v -p codesigning "$keychain")"
+          identity="$(sed -n 's/^ *[0-9][0-9]*) [0-9A-F]* "\(Developer ID Application: .*\)"$/\1/p' <<< "$identities")"
+          if [ -z "$identity" ] || [ "$(wc -l <<< "$identity")" -ne 1 ]; then
+            echo "::error::APPLE_CERTIFICATE must hold exactly one valid Developer ID Application identity"
             exit 1
           fi
           echo "signing as: $identity"
           echo "BEYPILOT_SIGN_ID=$identity" >> "$GITHUB_ENV"
-      # Checked with Apple here, before the long build. The build gets only the
-      # name of the stored login, never the password.
-      - name: Notary login into the same keychain
-        if: steps.has.outputs.dmg == 'true' && steps.signing.outputs.macos == 'notarized'
+      # Apple checks each login here. The next step gets only its name.
+      - name: Notary login with the Apple ID
+        if: needs.prepare.outputs.notary == 'apple-id'
         env:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          kc="$RUNNER_TEMP/signing.keychain-db"
-          xcrun notarytool store-credentials beypilot-release --keychain "$kc" \
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          xcrun notarytool store-credentials beypilot-release --keychain "$keychain" \
             --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_PASSWORD"
           echo "BEYPILOT_NOTARY_PROFILE=beypilot-release" >> "$GITHUB_ENV"
-          echo "BEYPILOT_NOTARY_KEYCHAIN=$kc" >> "$GITHUB_ENV"
-      - name: Build Beypilot.dmg and the package for SoluxHub
-        if: steps.has.outputs.dmg == 'true'
-        # BEYPILOT_SIGN_ID and BEYPILOT_NOTARY_* come from the two steps above;
-        # without them build_dmg.sh signs ad hoc.
-        run: scripts/build_dmg.sh
-      - name: Mount it and prove the app runs its bundled brain
-        if: steps.has.outputs.dmg == 'true'
-        run: scripts/check_dmg.sh
-      # The app as SoluxHub unpacks it. A signature that is not the planned one
-      # stops the release.
-      - name: The package is signed as planned
-        if: steps.has.outputs.dmg == 'true'
+          echo "BEYPILOT_NOTARY_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+      - name: Notary login with the App Store Connect key
+        if: needs.prepare.outputs.notary == 'api-key'
         env:
-          MACOS_SIGNING: ${{ steps.signing.outputs.macos }}
-          TEAM: BJN7MCFNM8
-          VERSION: ${{ needs.version.outputs.version }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
         run: |
-          mkdir -p "$RUNNER_TEMP/package"
-          tar -xzf "dist/Beypilot-$VERSION-macos-arm64.app.tar.gz" -C "$RUNNER_TEMP/package"
-          app="$RUNNER_TEMP/package/Beypilot.app"
-          codesign --verify --deep --strict --verbose=2 "$app"
-          signature="$(codesign --display --verbose=4 "$app" 2>&1)"
-          echo "$signature"
-          expect() {
-            if ! grep -qE "$1" <<< "$signature"; then
-              echo "::error::The Mac app was to be signed as '$MACOS_SIGNING', but its signature shows no $2"
-              exit 1
-            fi
-          }
-          expect '^CodeDirectory .*flags=[^ ]*runtime' "hardened runtime"
-          case "$MACOS_SIGNING" in
-            notarized | certificate)
-              expect "^TeamIdentifier=$TEAM\$" "team $TEAM"
-              expect '^Authority=Developer ID Application: ' "Developer ID"
-              expect '^Timestamp=' "timestamp"
-              ;;
-            cosign) expect '^Signature=adhoc$' "ad-hoc seal" ;;
-            *) echo "::error::Unknown signing '$MACOS_SIGNING'"; exit 1 ;;
-          esac
-          if [ "$MACOS_SIGNING" = notarized ]; then
-            xcrun stapler validate "$app"
-            spctl --assess --type execute --verbose=2 "$app"
-          fi
-      - name: Release names
-        if: steps.has.outputs.dmg == 'true'
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          (umask 077 && printf '%s\n' "$APPLE_API_PRIVATE_KEY" > "$RUNNER_TEMP/notary.p8")
+          xcrun notarytool store-credentials beypilot-release --keychain "$keychain" \
+            --key "$RUNNER_TEMP/notary.p8" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER"
+          rm -f "$RUNNER_TEMP/notary.p8"
+          echo "BEYPILOT_NOTARY_PROFILE=beypilot-release" >> "$GITHUB_ENV"
+          echo "BEYPILOT_NOTARY_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+      - name: Sign, notarize and pack the app
+        run: scripts/build_dmg.sh --finish
+      - name: Check both files against the plan
         run: |
-          mkdir -p out
-          cp dist/Beypilot.dmg out/Beypilot-macOS.dmg
-          cp dist/Beypilot-*-macos-arm64.app.tar.gz out/
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        if: steps.has.outputs.dmg == 'true'
+          file="dist/Beypilot-$VERSION-macos-aarch64"
+          python3 scripts/release/mac_app.py check "$file.app.tar.gz" "$file.dmg" "$VERSION" "$MACOS_PLAN"
+      - name: Start the app from both files
+        run: |
+          scripts/check_dmg.sh "dist/Beypilot-$VERSION-macos-aarch64.app.tar.gz"
+          scripts/check_dmg.sh "dist/Beypilot-$VERSION-macos-aarch64.dmg"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: release-dmg
-          path: out/
+          name: release-macos-aarch64
+          path: dist/Beypilot-*
           if-no-files-found: error
-          retention-days: 7
-      - name: Remove the keychain
+          retention-days: 5
+      - name: Remove the keychain and the key files
         if: always()
         run: |
-          rm -f "$RUNNER_TEMP/cert.p12"
+          rm -f "$RUNNER_TEMP/certificate.p12" "$RUNNER_TEMP/notary.p8"
           if [ -f "$RUNNER_TEMP/signing.keychain-db" ]; then security delete-keychain "$RUNNER_TEMP/signing.keychain-db"; fi
 
-  appimage:
-    name: appimage
-    needs: version
-    runs-on: ubuntu-24.04
+  build-linux:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
+    env:
+      BEYPILOT_PIP_CACHE: ${{ github.workspace }}/.scratch/pip
+      VERSION: ${{ needs.prepare.outputs.version }}
+      ARCH: ${{ matrix.arch }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Is the AppImage build in this tree?
-        id: has
+      - name: System packages
         run: |
-          if [ -x clients/linux/packaging/build-appimage.sh ]; then echo "appimage=true" >> "$GITHUB_OUTPUT"
-          else echo "appimage=false" >> "$GITHUB_OUTPUT"; echo "::notice::no AppImage build script: no AppImage in this release"; fi
-      - name: System packages (PipeWire headers, clang)
-        if: steps.has.outputs.appimage == 'true'
-        run: |
-          # Nothing comes from the runner's preinstalled packages.microsoft.com
-          # source; drop it so an outage there cannot fail apt-get update.
-          { grep -rls 'packages\.microsoft\.com' /etc/apt/sources.list.d || true; } | xargs -r sudo rm -f
+          # Nothing comes from the preinstalled source packages.microsoft.com, so
+          # an outage there must not stop a release.
+          for list in /etc/apt/sources.list.d/*; do
+            if grep -qs 'packages\.microsoft\.com' "$list"; then sudo rm -f "$list"; fi
+          done
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libpipewire-0.3-dev clang file
-      - name: Rust toolchain (pinned)
-        if: steps.has.outputs.appimage == 'true'
+          sudo apt-get install -y --no-install-recommends \
+            clang file libpipewire-0.3-dev libpipewire-0.3-modules pipewire-bin
+      - name: Rust toolchain
         run: |
           rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update
           rustup default "$RUST_TOOLCHAIN"
+      - name: Restore downloads and build output
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            .scratch/appimage/cache
+            .scratch/appimage/target
+            .scratch/pip
+          key: linux-${{ matrix.arch }}-rust${{ env.RUST_TOOLCHAIN }}-${{ hashFiles('clients/Cargo.lock', 'scripts/brain-lock-linux.txt', 'clients/linux/packaging/build-appimage.sh') }}
       - name: Build the AppImage
-        if: steps.has.outputs.appimage == 'true'
-        run: |
-          clients/linux/packaging/build-appimage.sh
-          mkdir -p out
-          cp .scratch/appimage/Beypilot-x86_64.AppImage out/Beypilot-linux-x86_64.AppImage
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        if: steps.has.outputs.appimage == 'true'
+        run: clients/linux/packaging/build-appimage.sh
+      - name: Save downloads and build output
+        if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          name: release-appimage
-          path: out/Beypilot-linux-x86_64.AppImage
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            .scratch/appimage/cache
+            .scratch/appimage/target
+            .scratch/pip
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-linux-${{ matrix.arch }}
+          path: .scratch/appimage/Beypilot-${{ needs.prepare.outputs.version }}-linux-${{ matrix.arch }}.AppImage
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 5
 
-  msi:
-    name: msi
-    needs: version
+  # arm64 is cross-compiled here, because Azure's signing action does not run on
+  # Arm runners. check-windows-arm64 starts the result.
+  build-windows:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, arm64]
     runs-on: windows-2025
-    timeout-minutes: 60
+    timeout-minutes: 90
+    environment: ${{ github.event_name == 'push' && 'release' || '' }}
+    env:
+      BEYPILOT_PIP_CACHE: ${{ github.workspace }}\.scratch\pip
+      VERSION: ${{ needs.prepare.outputs.version }}
+      ARCH: ${{ matrix.arch }}
+      OUT: ${{ github.workspace }}\clients\windows\packaging\out
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.13"
-      - name: Rust toolchain (pinned)
-        shell: bash
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Rust toolchain
         run: |
-          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update \
+            --target x86_64-pc-windows-msvc --target aarch64-pc-windows-msvc
           rustup default "$RUST_TOOLCHAIN"
-      - name: Build the MSI
-        shell: pwsh
-        env:
-          VERSION: ${{ needs.version.outputs.version }}
-        run: |
-          if ($env:VERSION -notmatch '^\d+\.\d+\.\d+$') { throw "version '$env:VERSION' is not MAJOR.MINOR.PATCH" }
-          $version = $env:VERSION
-          clients/windows/packaging/build-msi.ps1 -HostPython python -Version $version
-          # What the package ships: launchers, Start menu entry, PATH, setup pages.
-          python -I scripts/ci/check_msi.py tables "clients/windows/packaging/out/Beypilot-$version-x64.msi"
-          if ($LASTEXITCODE -ne 0) { throw "the MSI is incomplete (see above)" }
-          # Install it on this runner, check what a user sees, and remove it.
-          clients/windows/packaging/check-msi.ps1 -Msi "clients/windows/packaging/out/Beypilot-$version-x64.msi" -Version $version
-          New-Item -ItemType Directory -Force -Path out | Out-Null
-          Copy-Item "clients/windows/packaging/out/Beypilot-$version-x64.msi" out/Beypilot-windows-x64.msi
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - name: Restore downloads and build output
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          name: release-msi
-          path: out/Beypilot-windows-x64.msi
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            clients/target
+            clients/windows/packaging/out/cache
+            .scratch/pip
+          key: windows-${{ matrix.arch }}-rust${{ env.RUST_TOOLCHAIN }}-${{ hashFiles('clients/Cargo.lock', 'scripts/brain-lock-windows.txt', 'clients/windows/packaging/build.py') }}
+      - name: Build the program files, unsigned
+        run: python clients/windows/packaging/build.py stage --arch "$ARCH"
+      # Checks that need Windows, so no Mac can run them: the client's tests, with
+      # the end-to-end test on the runner's desktop, and the launcher in cmd.exe.
+      - name: Tests that need Windows
+        if: matrix.arch == 'x64'
+        env:
+          BEYPILOT_WINDOWS_E2E: "1"
+          BEYPILOT_PYTHON: ${{ github.workspace }}\clients\windows\packaging\out\test-brain\python\python.exe
+        run: |
+          # A copy of the finished brain, so that no test changes what is packed.
+          cp -R clients/windows/packaging/out/x64/stage/brain clients/windows/packaging/out/test-brain
+          cargo test --locked --manifest-path clients/Cargo.toml -p beypilot-windows
+          python clients/windows/packaging/check.py launcher
+      - name: Save downloads and build output
+        if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            clients/target
+            clients/windows/packaging/out/cache
+            .scratch/pip
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      # First the programs, then the uninstaller, then the installer.
+      - name: Sign the programs
+        if: needs.prepare.outputs.windows == 'azure'
+        uses: Azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
+          files-catalog: ${{ env.OUT }}\${{ matrix.arch }}\unsigned.txt
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          cache-dependencies: false
+      - name: Build the uninstaller
+        if: needs.prepare.outputs.windows == 'azure'
+        run: python clients/windows/packaging/build.py uninstaller --arch "$ARCH"
+      - name: Sign the uninstaller
+        if: needs.prepare.outputs.windows == 'azure'
+        uses: Azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
+          files: ${{ env.OUT }}\${{ matrix.arch }}\uninstall.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          cache-dependencies: false
+      - name: Build the installer
+        run: python clients/windows/packaging/build.py installer --arch "$ARCH"
+      - name: Sign the installer
+        if: needs.prepare.outputs.windows == 'azure'
+        uses: Azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
+          files: ${{ env.OUT }}\Beypilot-${{ needs.prepare.outputs.version }}-windows-${{ matrix.arch }}.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          cache-dependencies: false
+      - name: Every signature is valid and has a timestamp
+        if: needs.prepare.outputs.windows == 'azure'
+        run: |
+          cd clients/windows/packaging
+          python build.py signed "out/$ARCH/stage" "out/$ARCH/uninstall.exe" "out/Beypilot-$VERSION-windows-$ARCH.exe"
+      - name: Install, start, update and uninstall it
+        if: matrix.arch == 'x64'
+        run: |
+          python clients/windows/packaging/check.py installer \
+            "clients/windows/packaging/out/Beypilot-$VERSION-windows-$ARCH.exe" "$VERSION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-windows-${{ matrix.arch }}
+          path: clients/windows/packaging/out/Beypilot-${{ needs.prepare.outputs.version }}-windows-${{ matrix.arch }}.exe
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 5
 
-  assemble:
-    name: assemble
-    needs: [version, dmg, appimage, msi]
-    # Tags only: a manual run builds and checks, and releases nothing.
-    if: ${{ !cancelled() && !failure() && github.ref_type == 'tag' }}
-    runs-on: ubuntu-24.04
+  # The finished file on systems other than the one that built it.
+  check-linux:
+    needs: [prepare, build-linux]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      ARCH: ${{ matrix.arch }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Release files live in dist/ only. The repo's images (docs/assets/, the
-      # website and the README) never go near a release.
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-linux-${{ matrix.arch }}
+          path: dist
+      - name: Start it on Debian, Fedora and AlmaLinux
+        run: clients/linux/packaging/check-appimage.sh "dist/Beypilot-$VERSION-linux-$ARCH.AppImage" "$VERSION"
+
+  check-windows-arm64:
+    needs: [prepare, build-windows]
+    runs-on: windows-11-arm
+    timeout-minutes: 20
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-windows-arm64
+          path: dist
+      - name: Install, start, update and uninstall it
+        run: python clients/windows/packaging/check.py installer "dist/Beypilot-$VERSION-windows-arm64.exe" "$VERSION"
+
+  # Runs the repository's scripts for the next two jobs, without a secret and
+  # without write permission.
+  collect:
+    needs: [prepare, build-macos, build-linux, build-windows, check-linux, check-windows-arm64]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: release-*
           path: dist
           merge-multiple: true
-      - name: Homebrew cask with this version and the DMG's SHA-256 (when the cask is in the tree)
-        env:
-          TAG: ${{ github.ref_name }}
+      - name: Homebrew cask with this version and the DMG's SHA-256
         run: |
-          mkdir -p dist
-          if [ -f packaging/homebrew/beypilot.rb ] && [ -f dist/Beypilot-macOS.dmg ]; then
-            sum="$(sha256sum dist/Beypilot-macOS.dmg | cut -d' ' -f1)"
-            python3 scripts/ci/fill_cask.py packaging/homebrew/beypilot.rb "${TAG#v}" "$sum" dist/beypilot.rb
-            echo "Homebrew cask: beypilot.rb, version ${TAG#v}, sha256 $sum (copy it to the tap)" >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "::notice::no packaging/homebrew/beypilot.rb or no DMG: no cask in this release"
-          fi
-      - name: SBOM (SPDX, from the dependency graph)
+          sum="$(sha256sum "dist/Beypilot-$VERSION-macos-aarch64.dmg" | cut -d' ' -f1)"
+          python3 scripts/ci/fill_cask.py packaging/homebrew/beypilot.rb "$VERSION" "$sum" "dist/Beypilot-$VERSION-homebrew-cask.rb"
+      - name: Bill of materials from the dependency graph
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh api "repos/$GITHUB_REPOSITORY/dependency-graph/sbom" --jq .sbom > dist/beypilot-sbom.spdx.json
-      - name: SHA256SUMS
-        working-directory: dist
+        run: gh api "repos/$GITHUB_REPOSITORY/dependency-graph/sbom" --jq .sbom > "dist/Beypilot-$VERSION-sbom.spdx.json"
+      - name: Exactly the files of a release, and their checksums
         run: |
-          sha256sum -- * > ../SHA256SUMS
-          mv ../SHA256SUMS SHA256SUMS
-          cat SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
-      # Fails on any file that is not an installer, the package for SoluxHub,
-      # the cask, the SBOM or SHA256SUMS, and when SHA256SUMS does not match the
-      # files exactly.
-      - name: Only release files in dist/
-        run: python3 scripts/ci/release_files.py dist
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+          python3 scripts/release/files.py sums dist "$VERSION"
+          python3 scripts/release/files.py check dist "$VERSION"
+          { echo '### SHA256SUMS'; echo '```'; cat dist/SHA256SUMS; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: unsigned-release
+          name: unsigned
           path: dist/
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 5
 
-  # Runs nothing from this repository: it holds the identity that signs.
+  # Runs no code from the repository: this job holds the identity that signs.
   sign:
-    name: sign
-    needs: assemble
-    if: ${{ !cancelled() && needs.assemble.result == 'success' }}
+    needs: collect
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      id-token: write # Sigstore certificates for this run
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned
+          path: dist
+      - name: The files are the ones that were collected
+        working-directory: dist
+        run: |
+          sha256sum --check --strict SHA256SUMS
+          if ! diff <(sed 's/^[0-9a-f]*  //' SHA256SUMS | sort) <(find . -mindepth 1 -printf '%P\n' | grep -vx SHA256SUMS | sort); then
+            echo "::error::the folder and SHA256SUMS do not name the same files"
+            exit 1
+          fi
+      # An addition to the Sigstore bundles, never a replacement. Private
+      # repositories need GitHub Enterprise Cloud for it.
+      - name: GitHub attestation
+        id: attest
+        if: ${{ !github.event.repository.private }}
+        continue-on-error: true
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*
+      - name: Without a GitHub attestation
+        if: steps.attest.outcome != 'success'
+        run: echo "::notice::This release has no GitHub attestation. The Sigstore bundles prove its origin."
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.7
+      # Signs each file and SHA256SUMS without a key and reads every bundle back
+      # as SoluxHub does: this workflow file, this tag, GitHub as the issuer.
+      # SoluxHub takes no other signature, so without Sigstore the original
+      # repository releases nothing. A fork may use its own key instead.
+      - name: Sign with Sigstore
+        working-directory: dist
+        env:
+          ORIGINAL: devsolux/beypilot
+          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+        run: |
+          keyless() { # file
+            local attempt
+            for attempt in 1 2 3 4; do
+              if cosign sign-blob --yes --bundle "$1.sigstore.json" "$1" &&
+                cosign verify-blob --bundle "$1.sigstore.json" \
+                  --certificate-identity "$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF" \
+                  --certificate-oidc-issuer https://token.actions.githubusercontent.com "$1"; then
+                return 0
+              fi
+              rm -f "$1.sigstore.json"
+              echo "::warning::Sigstore did not sign $1 (attempt $attempt of 4)"
+              if [ "$attempt" -lt 4 ]; then sleep $((attempt * attempt * 15)); fi
+            done
+            return 1
+          }
+          files=(*)
+          signed=0
+          for file in "${files[@]}"; do
+            if ! keyless "$file"; then break; fi
+            signed=$((signed + 1))
+          done
+          if [ "$signed" -eq "${#files[@]}" ]; then
+            echo "$signed files signed and verified"
+            exit 0
+          fi
+          if [ "$GITHUB_REPOSITORY" = "$ORIGINAL" ]; then
+            echo "::error::Sigstore did not sign every file (status.sigstore.dev). SoluxHub would refuse this release, so nothing is published. Start the failed jobs again later."
+            exit 1
+          fi
+          rm -f -- *.sigstore.json
+          if [ -n "$COSIGN_PRIVATE_KEY" ]; then
+            for file in "${files[@]}"; do
+              cosign sign-blob --yes --key env://COSIGN_PRIVATE_KEY --bundle "$file.cosign.bundle" "$file"
+            done
+            echo "::warning::Signed with this fork's own key: <file>.cosign.bundle. SoluxHub does not accept it."
+          else
+            echo "::warning::This fork's files have no Sigstore signature, only SHA256SUMS."
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed
+          path: dist/
+          if-no-files-found: error
+          retention-days: 5
+
+  # Runs no code from the repository. Asks for the event too, because a manual
+  # start can select a tag.
+  publish:
+    needs: sign
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
-      id-token: write       # the run's identity: Sigstore certificates and provenance
-      attestations: write   # provenance storage
+      contents: write # the release
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: unsigned-release
+          name: signed
           path: dist
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          subject-path: dist/*
-      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
-        with:
-          cosign-release: v3.1.7
-      # Each signature is read back the way a person would check a download: this
-      # workflow, this tag, this issuer. Sigstore sometimes answers 5xx, so a
-      # failed signature is tried again.
-      - name: Sign every file with Sigstore and verify it
-        working-directory: dist
-        run: |
-          files=(*)
-          for file in "${files[@]}"; do
-            for attempt in 1 2 3 4; do
-              if cosign sign-blob --yes --bundle "$file.sigstore.json" "$file"; then break; fi
-              if [ "$attempt" = 4 ]; then
-                echo "::error::Sigstore did not sign $file in $attempt attempts (status.sigstore.dev)"
-                exit 1
-              fi
-              echo "::warning::Sigstore did not sign $file (attempt $attempt of 4)"
-              sleep $(( attempt * 15 ))
-            done
-            cosign verify-blob \
-              --bundle "$file.sigstore.json" \
-              --certificate-identity "$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF" \
-              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-              "$file"
-          done
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with:
-          name: signed-release
-          path: dist/
-          if-no-files-found: error
-          retention-days: 7
-
-  release:
-    name: draft-release
-    needs: sign
-    if: ${{ !cancelled() && needs.sign.result == 'success' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    permissions:
-      contents: write       # the draft release
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: signed-release
-          path: dist
-      - name: Every release file has its Sigstore bundle, and nothing else is in dist/
-        run: python3 scripts/ci/release_files.py dist --signed
-      - name: Draft release (never published here)
+          name: notes
+          path: notes
+      - name: Draft, upload, compare, publish
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        # Uploads only into a draft: a release that is already published is never changed.
-        # The notes are docs/release-notes/<tag>.md when the tree has it (written
-        # for the release), else GitHub's generated list of merged pull requests.
         run: |
-          notes="docs/release-notes/$TAG.md"
-          if [ -f "$notes" ]; then how=(--notes-file "$notes"); else how=(--generate-notes); fi
-          d=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || echo none)
-          case "$d" in
-            true)
-              gh release upload "$TAG" dist/* --clobber
-              if [ -f "$notes" ]; then gh release edit "$TAG" --notes-file "$notes"; fi
-              ;;
-            none) gh release create "$TAG" dist/* --draft --verify-tag "${how[@]}" --title "Beypilot $TAG" ;;
-            *) echo "::error::$TAG is already published; not uploading"; exit 1 ;;
-          esac
+          releases="repos/$GITHUB_REPOSITORY/releases"
+          version="${TAG#v}"
+          stable='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+          if ! [[ "$TAG" =~ $stable ]]; then
+            echo "::error::$TAG is not v<MAJOR>.<MINOR>.<PATCH>"
+            exit 1
+          fi
+
+          stop_if_not_highest() {
+            local tags other
+            tags="$(gh api --paginate "$releases?per_page=100" --jq '.[] | select((.draft or .prerelease) | not) | .tag_name')"
+            while read -r other; do
+              if ! [[ "$other" =~ $stable ]]; then continue; fi
+              if [ "$(printf '%s\n%s\n' "$version" "${other#v}" | sort -V | tail -n 1)" = "${other#v}" ]; then
+                echo "::error::$other is already published and is not lower than $TAG. Nothing was published; the draft stays."
+                exit 1
+              fi
+            done <<< "$tags"
+          }
+
+          # A published release never changes; the draft of a failed run may go.
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha
+          stop_if_not_highest
+          existing="$(gh api --paginate "$releases?per_page=100" --jq '.[] | select(.tag_name == env.TAG) | "\(.id) \(.draft)"')"
+          while read -r id draft; do
+            if [ -z "$id" ]; then continue; fi
+            if [ "$draft" != true ]; then
+              echo "::error::$TAG is already published. Fix a mistake with a higher version."
+              exit 1
+            fi
+            echo "removing the draft $id of an earlier run"
+            gh api --method DELETE "$releases/$id"
+          done <<< "$existing"
+
+          id="$(gh api --method POST "$releases" -f tag_name="$TAG" -f name="Beypilot $version" \
+            -F body=@notes/notes.md -F draft=true -F prerelease=false --jq .id)"
+          for attempt in 1 2 3; do
+            if gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber; then break; fi
+            if [ "$attempt" = 3 ]; then
+              echo "::error::The upload failed three times. The draft stays; start the failed job again."
+              exit 1
+            fi
+            echo "::warning::The upload failed (attempt $attempt of 3)"
+            sleep $((attempt * 20))
+          done
+
+          (cd dist && for file in *; do
+            echo "$file $(stat -c %s "$file") sha256:$(sha256sum "$file" | cut -d' ' -f1)"
+          done) | sort > local.txt
+          gh api --paginate "$releases/$id/assets?per_page=100" \
+            --jq '.[] | select(.state == "uploaded") | "\(.name) \(.size) \(.digest)"' | sort > uploaded.txt
+          if ! diff local.txt uploaded.txt; then
+            echo "::error::The uploaded files differ from the signed ones. The draft stays unpublished."
+            exit 1
+          fi
+
+          stop_if_not_highest
+          gh api --method PATCH "$releases/$id" -F draft=false -F prerelease=false -f make_latest=true --jq .html_url \
+            | tee -a "$GITHUB_STEP_SUMMARY"

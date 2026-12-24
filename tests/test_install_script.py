@@ -22,8 +22,8 @@ if SCRIPT is None:
     pytest.skip("install.sh not present", allow_module_level=True)
 
 IS_MAC = sys.platform == "darwin" and shutil.which("hdiutil") is not None
-DMG = "Beypilot-macOS.dmg"
-APPIMAGE = "Beypilot-linux-x86_64.AppImage"
+DMG = "Beypilot-9.9.0-macos-aarch64.dmg"
+APPIMAGE = "Beypilot-9.9.0-linux-x86_64.AppImage"
 
 
 def sha256(path: Path) -> str:
@@ -170,7 +170,7 @@ def test_bad_or_missing_hash_installs_nothing(tmp_path, mac_release, sums):
     if sums == "bad":
         write_sums(mac_release, {DMG: good[:-1] + ("0" if good[-1] != "0" else "1")})
     elif sums == "missing":
-        write_sums(mac_release, {"Beypilot-other.dmg": good})
+        write_sums(mac_release, {"Beypilot-9.9.0-macos-x86_64.dmg": good})
     else:
         write_sums(mac_release, {DMG: good[:40]})
     dest = tmp_path / "Apps"
@@ -219,15 +219,61 @@ def test_linux_bad_hash_installs_nothing(tmp_path, linux_release):
     assert not (dest / "beypilot").exists() and not leftovers(tmp_path)
 
 
-def test_linux_other_arch_is_refused(tmp_path, linux_release):
+def test_linux_picks_the_file_for_this_processor(tmp_path, linux_release):
+    arm = APPIMAGE.replace("x86_64", "aarch64")
+    (linux_release / arm).write_bytes(b"\x7fELF for arm\n")
+    write_sums(linux_release, {n: sha256(linux_release / n) for n in (APPIMAGE, arm)})
     r = run(tmp_path, linux_release, tmp_path / "bin", BEYPILOT_OS="Linux", BEYPILOT_ARCH="aarch64")
-    assert r.returncode != 0 and "x86_64" in r.stderr
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (tmp_path / "bin" / "beypilot").read_bytes() == (linux_release / arm).read_bytes()
+    r = run(tmp_path, linux_release, tmp_path / "bin", BEYPILOT_OS="Linux", BEYPILOT_ARCH="riscv64")
+    assert r.returncode != 0 and "x86_64 and aarch64" in r.stderr
 
 
-def test_windows_prints_the_msi_link(tmp_path, linux_release):
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Beypilot-linux-x86_64.AppImage",
+        "Beypilot-9.9.0-rc1-linux-x86_64.AppImage",
+        "Beypilot-../9.9.0-linux-x86_64.AppImage",
+        "Other-9.9.0-linux-x86_64.AppImage",
+        APPIMAGE + ".sigstore.json",
+    ],
+)
+def test_only_a_file_named_like_a_release_file_is_taken(tmp_path, linux_release, name):
+    write_sums(linux_release, {name: "0" * 64})
+    r = run(tmp_path, linux_release, tmp_path / "bin", BEYPILOT_OS="Linux", BEYPILOT_ARCH="x86_64")
+    assert r.returncode != 0 and "lists no file for this computer" in r.stderr
+    assert not (tmp_path / "bin").exists() and not leftovers(tmp_path)
+
+
+def test_the_file_comes_from_the_release_that_names_it(tmp_path, linux_release):
+    """Without a mirror: SHA256SUMS of the latest release, then the file of exactly that version."""
+    write_sums(linux_release, {APPIMAGE: sha256(linux_release / APPIMAGE)})
+    fakes = tmp_path / "fakes"
+    fakes.mkdir()
+    (fakes / "curl").write_text(
+        '#!/bin/sh\nfor url in "$@"; do :; done\necho "$url" >>"$SEEN"\n'
+        'while [ "$1" != -o ]; do shift; done\ncp "$FILES/${url##*/}" "$2"\n'
+    )
+    (fakes / "curl").chmod(0o755)
+    seen = tmp_path / "seen"
+    path = f"{fakes}{os.pathsep}{os.environ['PATH']}"
+    env = {"PATH": path, "SEEN": str(seen), "FILES": str(linux_release), "BEYPILOT_RELEASE_URL": ""}
+    r = run(tmp_path, linux_release, tmp_path / "bin", BEYPILOT_OS="Linux", BEYPILOT_ARCH="x86_64", **env)
+    assert r.returncode == 0, r.stdout + r.stderr
+    releases = "https://github.com/devsolux/beypilot/releases"
+    assert seen.read_text().split() == [
+        f"{releases}/latest/download/SHA256SUMS",
+        f"{releases}/download/v9.9.0/{APPIMAGE}",
+    ]
+
+
+def test_windows_prints_the_release_page(tmp_path, linux_release):
     r = run(tmp_path, linux_release, tmp_path / "x", BEYPILOT_OS="MINGW64_NT-10.0")
     assert r.returncode == 0
-    assert linux_release.as_uri() + "/Beypilot-windows-x64.msi" in r.stdout
+    assert "https://github.com/devsolux/beypilot/releases/latest\n" in r.stdout
+    assert "-windows-x64.exe" in r.stdout and "-windows-arm64.exe" in r.stdout
     assert not (tmp_path / "x").exists()
 
 

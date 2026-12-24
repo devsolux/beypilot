@@ -1,4 +1,4 @@
-# Tools the CI gate runs (make ci), kept out of the brain's own venv.
+# Tools the local checks run (Makefile), kept out of the brain's own venv.
 # Exact pins; scripts/ci/requirements-tools.txt is the hashed lock made from
 # this file with:
 #   uv pip compile --universal --generate-hashes --python-version 3.13 \

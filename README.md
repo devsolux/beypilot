@@ -35,13 +35,13 @@ Choose the download for your computer. Each package includes everything you need
 
 | Platform | Download | Requirements |
 | --- | --- | --- |
-| [Mac](#macos) | [Beypilot-macOS.dmg](https://github.com/devsolux/beypilot/releases/latest/download/Beypilot-macOS.dmg) | macOS 14 or later on Apple silicon |
-| [Windows preview](#windows-preview) | [Beypilot-windows-x64.msi](https://github.com/devsolux/beypilot/releases/latest/download/Beypilot-windows-x64.msi) | Windows x64 |
-| [Linux preview](#linux-preview) | [Beypilot-linux-x86_64.AppImage](https://github.com/devsolux/beypilot/releases/latest/download/Beypilot-linux-x86_64.AppImage) | x86_64 with X11 or Wayland |
+| [Mac](#macos) | [`…-macos-aarch64.dmg`](https://github.com/devsolux/beypilot/releases/latest) | macOS 14 or later on Apple silicon |
+| [Windows preview](#windows-preview) | [`…-windows-x64.exe` or `…-windows-arm64.exe`](https://github.com/devsolux/beypilot/releases/latest) | Windows 10 or later, x64 or ARM64 |
+| [Linux preview](#linux-preview) | [`…-linux-x86_64.AppImage` or `…-linux-aarch64.AppImage`](https://github.com/devsolux/beypilot/releases/latest) | glibc 2.39 or later (Ubuntu 24.04, Debian 13, Fedora 40, RHEL 10), X11 or Wayland |
 
-The [release page](https://github.com/devsolux/beypilot/releases/latest) includes the downloads and a `SHA256SUMS` file for checking them. Every release has a [Sigstore](https://www.sigstore.dev) bundle for each file. The Mac app has no Apple Developer ID signature yet, and the Windows installer is unsigned.
+The [release page](https://github.com/devsolux/beypilot/releases/latest) has all of them. A file is named `Beypilot-<version>-<system>-<processor>`, and `SHA256SUMS` lists their checksums. Every release has a [Sigstore](https://www.sigstore.dev) bundle for each file. The Mac app has no Apple Developer ID signature yet, and the Windows installer is unsigned.
 
-**Updates:** On the Mac, SoluxHub, the DevSolux launcher, installs Beypilot and its updates. On Windows and Linux, or without SoluxHub, download the new version from the release page. Beypilot itself never looks for updates.
+**Updates:** SoluxHub, the DevSolux launcher, installs Beypilot and its updates on Mac, Windows and Linux. Without SoluxHub, download the new version from the release page. Beypilot itself never looks for updates.
 
 ### macOS
 
@@ -53,23 +53,24 @@ Continue with the [Mac quick start](#quick-start) when you’re ready to try you
 
 ### Windows preview
 
-Run the MSI, then open **Beypilot** from the Start menu. A terminal window opens. Type a request such as `scroll down` and press **Enter**. The Start menu version shows you the plan and leaves your apps unchanged.
+Run the installer. It needs no administrator rights and installs Beypilot for your account only. If SmartScreen warns, check that the file comes from the project’s release page, then choose **More info → Run anyway**. Open **Beypilot** from the Start menu. A terminal window opens. Type a request such as `scroll down` and press **Enter**. The Start menu version shows you the plan and leaves your apps unchanged.
 
 Read the list of services before agreeing to share your screen. For a test with a simulated screen, use the [offline demo](#offline-demo). See the [Windows guide](clients/windows/README.md) for command-line options.
 
 ### Linux preview
 
-Open a terminal in the folder where you saved the AppImage. Make the file executable and check the connection.
+Open a terminal in the folder where you saved the AppImage. Give it a short name, make it executable and check the connection. It needs no other packages, not even FUSE.
 
 ```bash
-chmod +x Beypilot-linux-x86_64.AppImage
-./Beypilot-linux-x86_64.AppImage
+mv Beypilot-*-linux-*.AppImage Beypilot.AppImage
+chmod +x Beypilot.AppImage
+./Beypilot.AppImage
 ```
 
 With no request, the AppImage checks the connection and exits without sharing your screen. Try the [offline demo](#offline-demo) first, or use the following command to preview a request on your real screen. Review any sharing prompts before continuing.
 
 ```bash
-./Beypilot-linux-x86_64.AppImage --mode dry-run --text "scroll down"
+./Beypilot.AppImage --mode dry-run --text "scroll down"
 ```
 
 See the [Linux guide](clients/README.md) for PipeWire, screen sharing and keyboard shortcuts.
@@ -103,7 +104,7 @@ On Windows and Linux, you can try a scripted task with a simulated screen. You n
    **Linux**
 
    ```bash
-   ./Beypilot-linux-x86_64.AppImage brain --provider fake:demo --decider local
+   ./Beypilot.AppImage brain --provider fake:demo --decider local
    ```
 
 2. Wait for `brain listening` and check that it says `provider=fake:demo`. In the second terminal, run the matching command.
@@ -117,7 +118,7 @@ On Windows and Linux, you can try a scripted task with a simulated screen. You n
    **Linux**
 
    ```bash
-   ./Beypilot-linux-x86_64.AppImage client --fake --mode dry-run --text hi
+   ./Beypilot.AppImage client --fake --mode dry-run --text hi
    ```
 
 3. Look for `ok=true` and a dry-run message. Press **Ctrl + C** in the first terminal to stop the brain.
@@ -552,7 +553,7 @@ Planned work includes signed installers, macOS notarization, more model provider
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup, testing and [how contributions are reviewed](CONTRIBUTING.md#how-we-review-contributions). Tests run offline with simulated screens and input. Run `make test` for Python and Swift, `make test-clients` for Rust, and `make ci` for the full local checks.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup, testing and [how contributions are reviewed](CONTRIBUTING.md#how-we-review-contributions). Tests run offline with simulated screens and input. Run `make test` for Python and Swift and `make test-clients` for Rust.
 
 Report security issues privately using the instructions in [SECURITY.md](SECURITY.md).
 

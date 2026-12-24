@@ -7,24 +7,21 @@ no other product. AI answers quote it, so a stale or wrong line gets repeated.
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import re
+import sys
 from html.parser import HTMLParser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts" / "release"))
+
+import files  # noqa: E402  (scripts/release/files.py)
+
 SITE = ROOT / "docs"
 HOME = SITE / "index.html"
 REPO_URL = r"https://github\.com/devsolux/beypilot"
 SITE_URL = "https://devsolux.github.io/beypilot/"
-
-
-def load_release_files():
-    spec = importlib.util.spec_from_file_location("release_files", ROOT / "scripts" / "ci" / "release_files.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
 
 
 class Page(HTMLParser):
@@ -94,8 +91,18 @@ def test_the_home_page_says_what_beypilot_is_and_where_it_runs():
 
 def test_install_offers_every_download_a_release_ships():
     text = HOME.read_text(encoding="utf-8")
-    for name in load_release_files().INSTALLERS:
-        assert re.search(REPO_URL + r"/releases/latest/download/" + re.escape(name), text), name
+    install = text.split('id="install"', 1)[1].split("</section>", 1)[0]
+    downloads = [
+        n.removeprefix("Beypilot-1.2.3-") for n in files.expected("1.2.3") if n.endswith((".dmg", ".exe", "Image"))
+    ]
+    assert len(downloads) == 5
+    for ending in downloads:
+        assert f"<code>{ending}</code>" in install, ending
+    # File names hold the version, so the page links the release page and never a
+    # file: releases/latest/download/<name> works only for a name that never changes.
+    assert len(re.findall(rf'<a class="btn" href="{REPO_URL}/releases/latest">Download <code>', install)) == 3
+    for page in pages():
+        assert "/releases/latest/download/" not in page.read_text(encoding="utf-8"), page.name
     assert f"curl -fsSL {SITE_URL}install.sh | sh" in text
     assert (SITE / "install.sh").is_file()
 

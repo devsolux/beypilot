@@ -30,10 +30,12 @@ permissions:
   contents: read
 jobs:
   a:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
       - run: echo ok
 """
 
@@ -75,11 +77,39 @@ def test_a_clean_workflow_passes(gate, tmp_path):
         (("  contents: read", "  contents: write"), "top-level permissions must be read-only"),
         (("permissions:\n  contents: read\n", ""), "no top-level permissions"),
         (("    timeout-minutes: 5\n", "    timeout-minutes: 5\n    continue-on-error: true\n"), "continue-on-error"),
+        (("      - run: echo ok", "      - run: echo ok\n        continue-on-error: true"), "continue-on-error"),
+        (("ubuntu-24.04", "ubuntu-latest"), "runs on ubuntu-latest"),
+        (("ubuntu-24.04", "macos-14"), "runs on macos-14"),
+        (("          persist-credentials: false\n", "          fetch-depth: 0\n"), "persist-credentials: false"),
+        (("echo ok", "echo ${{ github.ref_name }}"), "hand the value over in env"),
+        (("echo ok", "|\n          echo one\n          echo ${{ inputs.x }}"), "hand the value over in env"),
+        (
+            ("    steps:\n", "    permissions:\n      contents: write\n    steps:\n"),
+            "job a may not have contents: write",
+        ),
+        (
+            ("    steps:\n", "    permissions: write-all\n    steps:\n"),
+            "write its permissions one by one",
+        ),
+        (
+            (
+                "      - run: echo ok",
+                "      - uses: actions/upload-artifact@" + "a" * 40 + "\n        with:\n          path: x",
+            ),
+            "retention-days",
+        ),
+        (("  a:\n", "  sign:\n"), "job sign may not use actions/checkout"),
+        (("  a:\n", "  publish:\n"), "must check that a pushed tag started the run"),
     ],
 )
 def test_each_policy_rule_is_enforced(gate, tmp_path, change, expected):
     problems = problems_of(gate, tmp_path, GOOD.replace(*change))
     assert any(expected in p for p in problems), problems
+
+
+def test_the_attestation_alone_may_fail(gate, tmp_path):
+    step = "      - uses: actions/attest@" + "a" * 40 + "\n        continue-on-error: true\n"
+    assert problems_of(gate, tmp_path, GOOD + step) == []
 
 
 def test_local_actions_need_no_pin(gate, tmp_path):

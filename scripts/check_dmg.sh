@@ -1,34 +1,45 @@
 #!/bin/sh
-# Prove a Beypilot.dmg works on this Mac without any outside Python:
-# mount it read-only, run the app's own self-test from the mounted volume with
+# Prove that the packed app works on this Mac without any outside Python:
+# mount the DMG read-only (or unpack the package for SoluxHub), run the app's own
+# self-test from there with
 # a PATH that has no Homebrew, pyenv, uv or system Python, and check that the
 # app started its bundled brain, picked the Demo model and finished a dry run.
 #
-#   scripts/check_dmg.sh [path/to/Beypilot.dmg]      default: dist/Beypilot.dmg
+#   scripts/check_dmg.sh [file.dmg or file.app.tar.gz]   default: the DMG of this version in dist/
 #
 # Uses only tools every Mac has (hdiutil, codesign, plutil, grep). Writes the
 # self-test output (result.json, brain.log, three onboarding PNGs) to
 # a new run directory under build/dmg/check/ (BEYPILOT_CHECK_OUT to move it). Nothing is clicked or
-# typed, no permission is asked, no key is read, the user's settings and
-# history are untouched (see app/Sources/BeypilotApp/SelfTest.swift).
+# typed, no permission is asked, no key is read, and the app runs with an empty
+# home folder of its own (see app/Sources/BeypilotApp/SelfTest.swift).
 set -eu
 # Resolved (pwd -P), as dmg_brain.py resolves the paths it builds from, so a
 # checkout reached through a symlink is still found by the leak check below.
 ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
-DMG="${1:-$ROOT/dist/Beypilot.dmg}"
+VERSION="$(sed -n 's/^version = "\(.*\)"$/\1/p' "$ROOT/pyproject.toml" | head -1)"
+DMG="${1:-$ROOT/dist/Beypilot-$VERSION-macos-aarch64.dmg}"
 OUTPUT_ROOT="${BEYPILOT_CHECK_OUT:-$ROOT/build/dmg/check}"
 MNT="$ROOT/build/dmg/mnt"
 CLEAN_PATH=/bin:/sbin
 
 fail() { printf 'FAIL: %s\n' "$1" >&2; exit 1; }
-[ -f "$DMG" ] || fail "no DMG at $DMG (run scripts/build_dmg.sh)"
-mkdir -p "$OUTPUT_ROOT" "$MNT"
+[ -f "$DMG" ] || fail "no file at $DMG (run scripts/build_dmg.sh)"
+mkdir -p "$OUTPUT_ROOT"
 OUT="$(mktemp -d "$OUTPUT_ROOT/run.XXXXXX")"
 echo "== self-test output: $OUT"
 
-echo "== mount $DMG (read-only)"
-hdiutil attach -quiet -nobrowse -readonly -noautoopen -mountpoint "$MNT" "$DMG"
-trap 'hdiutil detach -quiet "$MNT" 2>/dev/null || hdiutil detach -quiet -force "$MNT" 2>/dev/null || true' EXIT INT TERM
+case "$DMG" in
+  *.app.tar.gz)
+    echo "== unpack $DMG"
+    MNT="$OUT/unpacked"
+    mkdir "$MNT"
+    tar -xzf "$DMG" -C "$MNT" ;;
+  *)
+    echo "== mount $DMG (read-only)"
+    mkdir -p "$MNT"
+    hdiutil attach -quiet -nobrowse -readonly -noautoopen -mountpoint "$MNT" "$DMG"
+    trap 'hdiutil detach -quiet "$MNT" 2>/dev/null || hdiutil detach -quiet -force "$MNT" 2>/dev/null || true' EXIT INT TERM ;;
+esac
 APP="$MNT/Beypilot.app"
 PY="$APP/Contents/Resources/brain/python/bin/python3"
 [ -x "$PY" ] || fail "no bundled brain at $PY"
@@ -73,9 +84,17 @@ if env -i PATH="$CLEAN_PATH" /bin/sh -c 'command -v python3 || command -v python
 fi
 echo "   none"
 
+echo "== the bundled brain says its version"
+# HOME moves the brain's home folder, CFFIXED_USER_HOME the one macOS gives the app.
+EMPTY_HOME="$OUT/home"
+mkdir "$EMPTY_HOME"
+SAID="$(env -i HOME="$EMPTY_HOME" PATH="$CLEAN_PATH" "$PY" -I -B -m beypilot.cli --version)" || fail "the brain does not start"
+[ "$SAID" = "beypilot $VERSION" ] || fail "the brain says '$SAID', expected 'beypilot $VERSION'"
+echo "   $SAID"
+
 echo "== Beypilot --self-test (onboarding > Demo model > disclosure > dry run)"
 START=$(date +%s)
-env -i HOME="$HOME" USER="${USER:-}" LOGNAME="${LOGNAME:-}" PATH="$CLEAN_PATH" \
+env -i HOME="$EMPTY_HOME" CFFIXED_USER_HOME="$EMPTY_HOME" USER="${USER:-}" LOGNAME="${LOGNAME:-}" PATH="$CLEAN_PATH" \
   "$APP/Contents/MacOS/Beypilot" --self-test "$OUT" >"$OUT/self-test.out" 2>"$OUT/self-test.err" || true
 END=$(date +%s)
 [ -f "$OUT/result.json" ] || { cat "$OUT/self-test.err" >&2; fail "the self-test wrote no result"; }

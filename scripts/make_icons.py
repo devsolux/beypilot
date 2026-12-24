@@ -11,7 +11,7 @@ master and commit what it writes. Pillow only; the .icns step needs macOS
     app/Resources/AppIcon.icns                    the Mac app, on the macOS icon grid
     app/Sources/BeypilotApp/StatusIconArt.swift   the menu-bar icon, light and dark, 1x and 2x
     clients/linux/packaging/beypilot.png          the AppImage icon
-    clients/windows/packaging/beypilot.ico        the MSI, its Start menu entry, Apps and features
+    clients/windows/packaging/beypilot.ico        the installer, its Start menu entry, Installed apps
     docs/assets/beypilot-icon-{light,dark}.png    the website header and the README
     docs/favicon.png, docs/favicon-dark.png, docs/apple-touch-icon.png
     docs/og.png                                   the website's social card

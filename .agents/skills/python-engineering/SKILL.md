@@ -45,7 +45,7 @@ work in the Python code.
 - **Exact pins.** A dependency is `name==x.y.z` in `pyproject.toml` with a
   comment saying why. Changing pins also means regenerating the installer
   locks (`python3 scripts/dmg_brain.py lock`, needs uv) and a clean
-  `make audit`. Ask before adding a dependency.
+  `make ci-deps`. Ask before adding a dependency.
 - **Do not swallow errors.** Never turn a failure into an empty value, a
   default or a silent `pass` unless the contract says so; catch the narrowest
   exception you can name.

@@ -34,7 +34,7 @@ htmlcov/
 
 # Installers: built into dist/ and .scratch/, published only by the Release workflow
 *.dmg
-*.msi
+*.exe
 *.AppImage
 
 # Signing material and keys (make app keeps its identity outside the repository)

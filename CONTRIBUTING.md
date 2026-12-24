@@ -5,9 +5,8 @@ Thanks for helping. A few rules keep this project safe to run on people's machin
 ## Setup
 
 ```bash
-uv venv --python 3.13 .venv
-uv pip install --python .venv/bin/python -e ".[dev]"
-.venv/bin/python -m pytest
+make setup          # the .venv with Python 3.13, the pinned tools and the pre-commit hook
+make test-python
 ```
 
 ### Windows development
@@ -22,108 +21,183 @@ py -3.13 -m venv .venv
 
 Keep Win32 calls behind platform checks. Test event encoding with a fake dispatcher, use synthetic frames, and bind local test servers to loopback only. The Swift app builds on macOS only.
 
-## The merge gate: `make ci` (local, never on GitHub)
+## Checks and releases
 
-All CI, tests and security scans run on your machine. GitHub Actions only
-builds releases (`.github/workflows/release.yml`, on a `v*` tag or by hand),
-so pull requests and pushes cost no runner minutes. Install the git hooks once:
+Checks run on your machine, never on GitHub: GitHub Actions only builds
+releases. When each check runs:
+
+| When | What runs |
+| --- | --- |
+| While working | formatter, linter and tests of the part you changed: `make fmt`, `make ci-lint`, `make test-python`, `make test-clients`, `make test-swift` |
+| Commit | the pre-commit hook, in seconds |
+| Push | nothing |
+| Release | `make release-check`, the full set, once, before the tag is created |
+
+### The pre-commit hook
+
+`make setup` prepares a clone: the `.venv`, the pinned tools and the hook,
+which Git does not copy with a clone. The hook formats and lints the changed
+files, looks for secrets in the staged changes (gitleaks), for machine paths,
+private email addresses and conflict markers, and checks that every copy of the
+version matches. When `.github/` changed it also runs actionlint, zizmor
+(offline) and the workflow policy. It runs no tests and no builds and needs no
+network. Never skip it with `--no-verify`: a pushed secret counts as stolen.
+There is no pre-push hook.
+
+### The full set
+
+`make release-check` runs all of this and stops at the first problem. Each part
+has its own target, for when you need just that one.
+
+| Command | Part | What it checks |
+| --- | --- | --- |
+| `make ci` | `version-check` | every copy of the version matches `pyproject.toml` |
+| | `ci-lint` | `ruff check`, `ruff format --check`, `cargo fmt --check`; mypy fails on more findings than `MYPY_MAX` in the Makefile, which only goes down |
+| | `ci-schema` | the protocol schema is valid, its examples validate, the brain's frames match it |
+| | `ci-python` | every test, with line coverage at or above the floor in the Makefile (macOS) |
+| | `ci-rust` | `cargo clippy -D warnings` (also for the Windows and Linux backends), every client test |
+| | `ci-swift` | no bare `@State` (it breaks the app's views), and `swift test` (macOS only) |
+| | `ci-build` | a release build of the Rust clients and the Mac app |
+| `make security` | `ci-secrets` | gitleaks on the full history |
+| | `ci-trivy` | vulnerabilities and misconfigurations, HIGH and CRITICAL |
+| | `ci-workflows` | actionlint, zizmor, the workflow policy (`scripts/ci/gate.py`) |
+| | `ci-leaks`, `ci-conflicts` | machine paths, private email addresses, conflict markers |
+| `make audit` | `ci-deps` | pip-audit on every pin and lock; cargo-deny (advisories, licenses, crates.io only) |
+| | `ci-outdated` | lists dependencies, tools and actions with a newer version; that alone never fails |
+| `make release-check` | `release-ready` | a higher version than every tag, its section in the changelog, a commit message that GitHub does not skip |
+| | `release-tests` | the tests of the release scripts and of the workflow's shell steps, with stand-ins for Apple's tools, cosign and gh |
+
+An accepted finding goes into the ignore list of its tool with the reason and
+the date of the next review: `PIP_AUDIT_IGNORE` in the Makefile,
+`clients/deny.toml`, `.trivyignore`, `.gitleaksignore`. A real secret is never
+accepted: revoke it.
+
+Tools: ruff, mypy, pip-audit, zizmor, gitleaks, actionlint and cargo-deny are
+pinned and checksum-verified into `.tools/` by `scripts/ci/tools.sh`. The rest
+comes from elsewhere, and a missing one stops the command:
 
 ```bash
-make hooks        # needs a git repository and pre-commit (brew install pre-commit)
+brew install trivy pre-commit gh act
+rustup toolchain install 1.100.1 --component clippy,rustfmt
+rustup target add --toolchain 1.100.1 x86_64-pc-windows-msvc x86_64-unknown-linux-gnu
 ```
 
-- **pre-commit** (seconds): the version check, gitleaks on the staged changes,
-  ruff and cargo fmt, workflow lint when `.github/` changes, the leak and
-  conflict-marker scans.
-- **pre-push** (minutes): `make ci`, which replaces the pull request checks.
+Some checks need a computer that this Mac is not. They run in the Release
+workflow and stop the release when they fail:
 
-Nothing merges unless `make ci` passes. It stops at the first problem:
-
-| Part | Target | What it checks |
+| Check | Job | What it proves |
 | --- | --- | --- |
-| Version | `make version-check` | every copy of the version matches `pyproject.toml` |
-| Lint | `make ci-lint` | `ruff check`, `ruff format --check`, `cargo fmt --check`; mypy prints its error count (report only for now) |
-| Schema | `make ci-schema` | the protocol schema is valid, its examples validate, the brain's frames match it |
-| Python | `make ci-python` | every test, with line coverage at or above the floor in the Makefile (macOS) |
-| Rust | `make ci-rust` | `cargo clippy -D warnings` (also for the Windows backends), every client test |
-| Swift | `make ci-swift` | `swift build` and `swift test` (macOS only) |
-| Security | `make security` | gitleaks on the full history; actionlint, zizmor and the workflow policy; the leak scan; conflict markers; `trivy fs .` |
-| Audit | `make audit` | pip-audit on every pin and lock; cargo-deny (advisories, licenses, crates.io only); `trivy fs .` |
+| Windows client tests with a real desktop | `build-windows` (x64) | capture, UI Automation and the hooks against the fixture app |
+| The launcher in `cmd.exe` | `build-windows` (x64) | `beypilot.cmd` starts the brain once and stops on every failure |
+| The Windows installer | `build-windows` (x64), `check-windows-arm64` | silent install, registry, start, update while closed, refusal while running, uninstall |
+| The AppImages on Debian, Fedora and AlmaLinux | `check-linux` | the file starts, and runs a task on a virtual display, without FUSE |
 
-`make fmt` formats Python and Rust and applies the safe lint fixes. gitleaks,
-actionlint, cargo-deny, ruff, mypy, pip-audit and zizmor are pinned and
-checksum-verified into `.tools/` by `scripts/ci/tools.sh` (`make tools`);
-trivy, pre-commit and act come from Homebrew (`brew install trivy pre-commit
-act`). Trivy's settings are in `trivy.yaml`, so `trivy fs .` by hand is the
-same scan. Rust is the pinned toolchain from rustup (`rustup toolchain
-install 1.100.1 --component clippy,rustfmt` and `rustup target add
-x86_64-pc-windows-msvc --toolchain 1.100.1`).
+To try a changed workflow, `make act-release` runs its `prepare` and
+`build-linux` (x86_64) jobs in Docker, without secrets and without the uploads.
+act has no macOS, no Windows and no OIDC login. For a check of a contributor's
+change, read it first and run it only in a container without your secrets, home
+folder or network.
 
-Individual targets install only the tools they need. The standalone
-`make ci-leaks` and `make ci-conflicts` scans use an existing project
-interpreter or Python 3.13+ on the path. To check the Makefile's tool
-selection offline, run `sh scripts/ci/test_tools.sh`.
+On request, `make schedule-audit` installs a launchd job on the maintainer's Mac
+that runs `make audit` every Monday and notifies on failure
+(`make unschedule-audit` removes it).
 
-Scheduled scans run on the maintainer's Mac, not on GitHub:
-`make schedule-audit` installs a launchd job that runs `make audit` every
-Monday at 09:00 and notifies on failure (`make unschedule-audit` removes it).
+### Making a release
 
-Workflow policy (checked by `make ci-workflows`): a workflow runs on a pushed
-`v*` tag or `workflow_dispatch` only (no push to branches, `pull_request`,
-`pull_request_target`, `schedule` or any other event), no Dependabot, every
-action pinned by full commit SHA, a read-only token by default with write
-permissions granted per job, a timeout on every job, no `continue-on-error`.
-`make act-release` runs the Release workflow's Linux jobs in Docker
-(`act`, `linux/amd64`) to try a change to it before tagging.
-
-Windows: from a Mac, `make ci` runs Clippy for the Windows target and every
-Windows test that needs no Windows desktop. The Windows desktop end-to-end
-tests and the MSI install check run on a Windows machine, or in the Release
-workflow run by hand (Actions, Release, Run workflow: builds and checks the
-MSI and the AppImage, releases nothing). A test that cannot pass on Windows
-yet is skipped by name in `tests/conftest.py` with its reason and issue.
-
-## Releasing
-
-The version has one source: `version` under `[project]` in `pyproject.toml`
-(`MAJOR.MINOR.PATCH`). Cargo, Swift, the app's `Info.plist`, the package's
-`__version__` and the MSI scripts each keep a literal copy that only
-`scripts/version.py` writes, and `make version-check` fails when one drifts.
+Only the maintainer releases, in this order:
 
 ```bash
 make set-version V=1.1.0      # pyproject.toml and every copy
-# CHANGELOG.md: add the release's section, ## [1.1.0] - YYYY-MM-DD
-git commit -am "Release v1.1.0"
-make release-tag              # tags the clean tree as v1.1.0
-git push origin v1.1.0        # the Release workflow builds a draft release
+# CHANGELOG.md: rename "Unreleased" to ## [1.1.0] - YYYY-MM-DD
+git commit -am "Release 1.1.0"   # without [skip ci] or a similar mark
+make release-check            # the full set, on exactly this commit
+make release-tag              # refuses without a passed check of this commit
+git push origin main
+git push origin v1.1.0        # only this tag, never --tags
 ```
 
-The workflow refuses a tag that does not match `pyproject.toml`. Release notes come
-from `docs/release-notes/v<version>.md` when that file exists, otherwise from
-GitHub's generated list. The draft is published by hand.
+The tag starts the [Release workflow](.github/workflows/release.yml):
 
-Beypilot has no updater. SoluxHub installs and updates the Mac app from
-`Beypilot-<version>-macos-arm64.app.tar.gz`, which `scripts/build_dmg.sh` packs
-from the finished app before it makes the DMG.
+1. `prepare` stops before anything is built unless the tag is
+   `v<MAJOR>.<MINOR>.<PATCH>`, every copy of the version matches, the commit is
+   on `main`, the version is higher than every published one, and the changelog
+   has a section for it. It also decides how each platform is signed and writes
+   that into the job summary.
+2. The build jobs make, sign and start the files of each platform.
+3. `collect` compares them with `scripts/release/files.py` and writes
+   `SHA256SUMS`.
+4. `sign` signs every file with Sigstore and checks each bundle.
+5. `publish` makes a draft, uploads, compares every size and SHA-256, and then
+   publishes it in one step.
 
-How the Mac app is signed depends on the secrets in the `release` environment:
+Nothing is published when one of these fails. When a service was the reason,
+start only the failed jobs again (Actions, the run, **Re-run failed jobs**).
+When the code has to change, use the next higher version: a tag is never moved
+or used again, and a published release is never changed.
 
-| Secrets | Mac app |
+Starting the workflow by hand is a dry run: it builds, signs and checks
+everything and keeps the files as artifacts for five days, but never touches a
+release, also when it is started on a tag. It does not get the signing secrets.
+A dry run on `main` also fills the caches that a release reads. It uses GitHub
+minutes, so start it only when it is needed.
+
+**To withdraw a version**, mark its release as a prerelease on GitHub and
+publish a higher version. SoluxHub offers the newest stable release and never
+goes back to an older one.
+
+### Signatures
+
+| What is set | Result |
 | --- | --- |
-| `APPLE_ID`, `APPLE_PASSWORD` (app-specific), `APPLE_TEAM_ID`, `APPLE_CERTIFICATE` (Developer ID Application, `.p12` as base64) and `APPLE_CERTIFICATE_PASSWORD` | Developer ID, notarized and stapled |
-| only the certificate and its password | Developer ID, not notarized |
-| none | ad-hoc signed |
+| **Mac:** `APPLE_CERTIFICATE` (Developer ID Application, `.p12` as base64), `APPLE_CERTIFICATE_PASSWORD`, and `APPLE_ID`, `APPLE_PASSWORD` (app-specific), `APPLE_TEAM_ID` | Developer ID, notarized and stapled |
+| the certificate and its password, and instead of the Apple ID `APPLE_API_KEY` (key ID), `APPLE_API_ISSUER`, `APPLE_API_PRIVATE_KEY` (content of the `.p8` file) | Developer ID, notarized and stapled |
+| only the certificate and its password | Developer ID, not notarized, with a warning |
+| no certificate | ad-hoc signature, with a warning |
+| **Windows:** the secrets `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` and the variables `AZURE_SIGNING_ENDPOINT`, `AZURE_SIGNING_ACCOUNT`, `AZURE_SIGNING_PROFILE` | Authenticode with a timestamp: the programs, the uninstaller, the installer |
+| one or more of them missing | no Authenticode, with a notice that names them |
 
-Part of a set stops the build and names what is missing. In all three cases the
-`sign` job signs every file and `SHA256SUMS` with Sigstore, and the draft gets a
-`<file>.sigstore.json` for each. SoluxHub accepts the package by its bundle. To
-check a download by hand:
+Put the Apple and Azure values into the GitHub environment `release` and allow
+only the tags `v*` in it. An Apple group of which only a part is set stops the
+release and names what is missing. A value that is set but does not work stops
+it too, and a Mac signature may never be weaker than the one of the newest
+release, because SoluxHub refuses such an update.
+
+Every file and `SHA256SUMS` also gets a [Sigstore](https://www.sigstore.dev)
+bundle, `<file>.sigstore.json`, made without a key. It needs no secret and is
+what SoluxHub accepts on every system. Sigstore's log is public: it shows the
+names of the repository, the workflow and the tag, and would for a private
+repository too. To check a download by hand:
 
 ```bash
 cosign verify-blob --bundle SHA256SUMS.sigstore.json \
   --certificate-identity "https://github.com/devsolux/beypilot/.github/workflows/release.yml@refs/tags/v1.1.0" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS
 ```
+
+A fork where Sigstore refuses to sign may set the repository secrets
+`COSIGN_PRIVATE_KEY` and `COSIGN_PASSWORD`; its files then get a
+`<file>.cosign.bundle`, which SoluxHub does not accept.
+
+### Project profile
+
+| Value | Beypilot |
+| --- | --- |
+| Name in every release file | `Beypilot`, as `Beypilot-<version>-<os>-<arch>.<ext>` |
+| Repository, default branch | `devsolux/beypilot`, `main`. Neither is renamed or moved: the signatures name them |
+| Version | `[project] version` in `pyproject.toml`; `scripts/version.py` lists and writes every copy |
+| Apps | one, Beypilot: a menu bar app on the Mac, a terminal client on Windows and Linux |
+| App ID | `com.devsolux.beypilot` on every system |
+| Mac app | `Beypilot.app`, macOS 14.0 or later, a menu bar app (`LSUIElement`), Apple team `BJN7MCFNM8` |
+| Windows installer | NSIS (`clients/windows/packaging/Beypilot.nsi`), into `%LOCALAPPDATA%\Programs\Beypilot`, main program `beypilot.cmd` |
+| Linux | AppImage for glibc 2.39 or later (Ubuntu 24.04, Debian 13, Fedora 40, RHEL 10); it brings every other library and the runtime, so FUSE is not needed |
+| Programs inside | the client and the brain (a bundled Python). On the Mac, quitting the app ends the brain. On Windows, the brain keeps running in its window "Beypilot brain" until that is closed; on Linux it ends with the client |
+| Targets | `macos-aarch64`, `windows-x64`, `windows-arm64`, `linux-x86_64`, `linux-aarch64` |
+| Missing target | `macos-x86_64`: cryptography (49 and later) and ONNX Runtime (1.32.0) have no wheels for Intel Macs |
+| Release files | the list is `scripts/release/files.py`: `.app.tar.gz` (SoluxHub) and `.dmg` for the Mac, `.exe` for Windows, `.AppImage` for Linux, `SHA256SUMS`, and a Sigstore bundle for each |
+| Additional files | `Beypilot-<version>-sbom.spdx.json` (bill of materials), `Beypilot-<version>-homebrew-cask.rb` |
+| Signing secrets | the GitHub environment `release` |
+| Registries and servers | none. The website is GitHub Pages from `main`, folder `docs/`, which GitHub publishes on every push without a workflow |
+| Updates | SoluxHub on every system, or a new download. Beypilot has no updater |
 
 ## Icons
 
@@ -146,10 +220,9 @@ changes, so every change goes through the same steps:
   from an outside pull request, we write it into our own tree with its
   tests, name the pull request in the commit and add its author as a
   co-author (`Co-authored-by`), so you keep the credit.
-- **The merge gate.** `make ci` must pass: lint, every test (offline, no
-  real screen or input), and the security checks above (secret scan on the
-  full history, known-vulnerability audit of every pinned dependency,
-  license and source checks, workflow policy).
+- **Checked by us, not by GitHub.** A change comes with tests for the part it
+  touches (offline, no real screen or input). The full set above runs before
+  every release.
 - **The safety gate holds.** It asks before sending a
   message or email, deleting, purchases and payments, and entering
   credentials. No answer within 60 s means no, a client with no screen
@@ -187,4 +260,4 @@ technology choice and the first tasks per OS: `clients/MONOREPO.md`.
 
 ## Style
 
-Python 3.13+, type hints, small modules, plain docstrings that say why. Run `make ci` before sending a change.
+Python 3.13+, type hints, small modules, plain docstrings that say why. Run `make fmt`, `make ci-lint` and the tests of the part you changed before you send it.

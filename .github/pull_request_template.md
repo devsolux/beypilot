@@ -10,11 +10,11 @@
 ## How it was tested
 
 <!-- What you ran and on which platform (macOS / Windows / Linux).
-     Note anything you could not test. No checks run on GitHub: the gate is local. -->
+     Note anything you could not test. No checks run on GitHub. -->
 
 ## Checklist
 
-- [ ] `make ci` passes on my machine (the pre-push hook runs it; see CONTRIBUTING.md).
+- [ ] `make ci-lint` and the tests of the part I changed pass on my machine (which ones: above).
 - [ ] Tests cover the change, offline: fake provider, synthetic frames, no network, no real input.
 - [ ] No new dependency, or it is pinned to an exact version and the reason is in the PR.
 - [ ] No new network endpoint, telemetry or hosted service; anything local listens on loopback only.

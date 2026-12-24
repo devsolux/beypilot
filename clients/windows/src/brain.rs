@@ -1,6 +1,6 @@
 //! The bundled brain (public #1213).
 //!
-//! The MSI puts the client in `bin\` (on PATH) and the brain's Python one
+//! The installer puts the client in `bin\` (on PATH) and the brain's Python one
 //! folder up, in `brain\python\`. A client started by hand connected to a
 //! brain nobody had started and stopped at "connection refused". Now, when
 //! nothing listens at `--brain` and the bundled brain is there, the client

@@ -19,7 +19,7 @@ shims for older ones. These rules keep every upgrade that way.
 | Rust toolchain | 1.100.1 | `RUST_TOOLCHAIN` in `Makefile` and `.github/workflows/release.yml` |
 | Rust language | edition 2024, `rust-version` 1.100.1 | `[workspace.package]` in `clients/Cargo.toml` |
 | Python | `>=3.13` | `requires-python`, ruff `target-version = "py313"`, mypy `python_version` in `pyproject.toml` |
-| Bundled Python | 3.13.18 (DMG, AppImage), 3.13.17 (MSI, the last python.org Windows build of 3.13) | `scripts/dmg_brain.py` (`RUNTIME`), `clients/linux/packaging/build-appimage.sh`, `clients/windows/packaging/build-msi.ps1` |
+| Bundled Python | 3.13.18 (DMG, AppImage), 3.13.17 (Windows, the last python.org Windows build of 3.13) | `scripts/dmg_brain.py` (`RUNTIME`), `clients/linux/packaging/build-appimage.sh`, `clients/windows/packaging/build.py` and `PYTHON_VERSION` in `release.yml` |
 | Node.js | not used | A new `package.json` sets `"engines": { "node": ">=24.0.0" }` |
 | Project version | 1.0.0 | `[project] version` in `pyproject.toml` only; `make set-version V=X.Y.Z` writes the copies |
 
@@ -59,7 +59,8 @@ workaround for it. Ruff's `UP` rules keep Python syntax at the floor.
    or `cargo info <name>`, PyPI's JSON (`https://pypi.org/pypi/<name>/json`),
    and `https://static.rust-lang.org/dist/channel-rust-stable.toml` for the
    toolchain. Skip yanked releases. For Python, check that wheels exist for
-   CPython 3.13 on macOS arm64 (macOS 14), Windows x86_64 and Linux x86_64.
+   CPython 3.13 on macOS arm64 (macOS 14), Windows x86_64 and ARM64, and Linux
+   x86_64 and aarch64.
 2. **Read the changelog** of every major bump (and every minor bump below
    1.0). List the breaking changes before editing.
 3. **Migrate to the new API** with no compatibility layer. Use newly stable
@@ -69,12 +70,9 @@ workaround for it. Ruff's `UP` rules keep Python syntax at the floor.
 4. **Hold back only with a written reason.** Put it next to the pin: what
    breaks, and what moving would take. Current holds: `zbus` 5.19.0 in
    `clients/linux/Cargo.toml`, because zbus 6 removed the blocking API that the
-   portal session and the Wayland stop shortcut use; WiX 5.0.2 in
-   `clients/windows/packaging/build-msi.ps1`, because the WiX 6 and 7 binaries
-   need the Open Source Maintenance Fee EULA, which only the maintainer can
-   accept.
+   portal session and the Wayland stop shortcut use.
 5. **A new dependency** needs a reason, an acceptable license (cargo-deny) and
-   a clean `make audit`. Providers call HTTP APIs with `httpx`, never a vendor
+   a clean `make ci-deps`. Providers call HTTP APIs with `httpx`, never a vendor
    SDK.
 6. **Regenerate the locks**, then verify (see the sections below).
 
@@ -85,8 +83,8 @@ Never edit a lock by hand.
 | Lock | Regenerate | Checked by |
 | --- | --- | --- |
 | `clients/Cargo.lock` | `cargo +1.100.1 generate-lockfile --manifest-path clients/Cargo.toml`, or `cargo update -p <crate>` for one crate | every cargo command runs with `--locked` |
-| `scripts/brain-lock.txt`, `scripts/brain-lock-windows.txt`, `scripts/brain-lock-linux.txt` | `python3 scripts/dmg_brain.py lock` (it sets `MACOSX_DEPLOYMENT_TARGET=14.0`, or uv skips ONNX Runtime's macOS 14 wheels) | `python3 scripts/dmg_brain.py check-lock --target macos\|windows\|linux` (run by the MSI and AppImage builds; the DMG's `stage` runs the same check), `tests/test_windows_msi_python.py`, `tests/test_linux_appimage_python.py`, `make audit` |
-| `scripts/ci/requirements-tools.txt` | the `uv pip compile` line in `scripts/ci/requirements-tools.in`, with `--upgrade` or after deleting the output, because uv keeps any version it finds there | `make audit` |
+| `scripts/brain-lock.txt`, `scripts/brain-lock-windows.txt`, `scripts/brain-lock-linux.txt` | `python3 scripts/dmg_brain.py lock` (it sets `MACOSX_DEPLOYMENT_TARGET=14.0`, or uv skips ONNX Runtime's macOS 14 wheels) | `python3 scripts/dmg_brain.py check-lock --target macos\|windows\|linux` (run by the Windows and AppImage builds; the DMG's `stage` runs the same check), `tests/test_windows_installer.py`, `tests/test_linux_appimage_python.py`, `make ci-deps` |
+| `scripts/ci/requirements-tools.txt` | the `uv pip compile` line in `scripts/ci/requirements-tools.in`, with `--upgrade` or after deleting the output, because uv keeps any version it finds there | `make ci-deps` |
 
 Build output is disposable: `clients/target`, `.venv`, `.tools/venv`, tool
 caches and `*.egg-info`. `make venv` and `make tools` recreate the
@@ -100,15 +98,15 @@ environments. Delete a tracked lock only to regenerate it in the same change.
 - Rely only on final artifacts at `target/<profile>/<binary>`. Cargo 1.100
   moved intermediate build output, and nothing here may read it.
 - `pipewire` needs `libpipewire` and builds only on Linux. A bump to it is
-  proven by `make appimage-linux` on Linux or a manual run of the Release
-  workflow.
+  proven by `make appimage-linux` on Linux, for example in a container.
 
 ## Python
 
 - Platform-only pins carry a marker (`; sys_platform == 'win32'`).
   `dmg_brain.py` evaluates markers strictly and rejects ones it does not know.
 - A new Python minor version for the installers moves the DMG and the
-  AppImage together. The MSI follows the newest python.org Windows build.
+  AppImage together. The Windows installer follows the newest python.org Windows
+  build.
 - The MCP server runs on the `mcp` SDK 2.x (`MCPServer`). A tool reports a
   problem to the caller by raising `ToolError`; any other exception reaches the
   calling agent only as a generic error.
@@ -126,9 +124,12 @@ make check-windows
 make check-linux
 make test-gate-parity
 make test-lines-parity
-make audit
-make ci
+make ci-deps       # known vulnerabilities and licenses
+make ci-outdated   # what has a newer version
 ```
+
+The full set (`make release-check`) runs only when the owner asks for it
+(AGENTS.md, Checks and releases).
 
 Report what ran and what it printed. Name what could not run here, such as a
 Linux-only build, instead of calling it passed.

@@ -21,7 +21,7 @@ def test_the_license_is_the_standard_mit_text_with_our_notice():
     assert head == f"MIT License\n\n{NOTICE}"
     words = " ".join(("Permission is hereby granted" + body).split())
     assert hashlib.sha256(words.encode()).hexdigest() == MIT_BODY
-    assert LICENSE.isascii()  # the Windows installer's license page needs it (build-msi.ps1)
+    assert LICENSE.isascii()  # the Windows installer's license page needs it (Beypilot.nsi)
 
 
 def test_package_metadata_says_mit():
@@ -40,7 +40,7 @@ def test_every_installer_carries_the_license():
     for script, line in {
         "app/scripts/bundle.sh": 'cp ../LICENSE "$app/Contents/Resources/LICENSE"',
         "clients/linux/packaging/build-appimage.sh": '"$ROOT/LICENSE" "$APPDIR/usr/share/doc/beypilot/LICENSE"',
-        "clients/windows/packaging/build-msi.ps1": '(Join-Path $Root "LICENSE") -Destination (Join-Path $Stage "LICENSE.txt")',
+        "clients/windows/packaging/build.py": '("LICENSE.txt", ROOT / "LICENSE")',
     }.items():
         assert line in (ROOT / script).read_text(encoding="utf-8"), script
 

@@ -10,11 +10,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `make bench-everyday` runs the everyday requests bench: ten spoken requests on the first try, with a stub model and a simulated Mac, offline. It prints the score and fails when a result changes from the recorded one. What each case checks is in `tests/bench/everyday_requests/README.md`.
-- Each release has `Beypilot-<version>-macos-arm64.app.tar.gz`, the Mac app as SoluxHub installs it, and a Sigstore bundle for every file and for `SHA256SUMS`.
+- SoluxHub installs Beypilot and its updates on Mac, Windows and Linux. Each release has the files it takes, and a Sigstore bundle for every file and for `SHA256SUMS`.
+- Windows on ARM computers: `Beypilot-<version>-windows-arm64.exe`.
+- Linux on ARM computers: `Beypilot-<version>-linux-aarch64.AppImage`.
+- `beypilot-windows --version` and `beypilot-linux --version` print the version.
 
 ### Changed
 
-- On the Mac, SoluxHub installs Beypilot's updates. On Windows and Linux, download the new version from the release page.
+- Release files have the version in their name, for example `Beypilot-<version>-macos-aarch64.dmg`, so there is no fixed download link any more. The install script reads the newest version from `SHA256SUMS`.
+- Windows: the installer is now an `.exe`. It installs Beypilot for the current user only, without administrator rights, and asks you to close Beypilot before it replaces a running copy.
+- Linux: the AppImage needs no FUSE library and brings its own PipeWire library, which it uses where the system has none.
 - Background mode: after opening an app, the model is told to type or press keys for it straight away, without clicking first. A click in the window in front would send the keys to that app instead.
 - The copyright notice is now `Copyright (c) DevSolux (www.devsolux.com)`, in the license, the Mac app's About page, the README and the website. The license is still MIT.
 - Dependencies are up to date: MCP SDK 2.4.0, Starlette 1.11.2, python-multipart 0.0.37, protobuf 7.37.1, Pygments 2.21.1 and fancy-regex 0.22.0. The Mac app and the Linux AppImage carry a newer build of Python 3.13.18.
@@ -22,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- The Windows `.msi` installer, replaced by the `.exe`.
 - The update check: "Check for Updates…" in the menu, "Check for updates once a day" in Settings, and the command `beypilot update`. Beypilot no longer looks for new versions itself.
 
 ### Fixed

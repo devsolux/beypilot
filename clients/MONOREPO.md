@@ -89,7 +89,7 @@ The brain stays Python and ships inside each installer.
 
 Windows: all six steps below are built (`clients/windows/README.md`). The
 Windows API code type-checks from any OS (`make check-windows`), and the
-Release workflow builds and installs the MSI on a Windows runner; reports from
+Release workflow builds and installs the installer on a Windows runner; reports from
 real Windows machines are welcome.
 
 Windows, in order:
@@ -103,7 +103,7 @@ Windows, in order:
 4. Act without the pointer: InvokePattern, ValuePattern, SetFocus.
 5. Drive mode only: `keys::records` to SendInput, refused while the user holds
    a modifier; low-level hooks for Esc twice and user takeover.
-6. A Win32 fixture app with an end-to-end test, then an MSI with the brain.
+6. A Win32 fixture app with an end-to-end test, then an installer with the brain.
 
 Linux, in order (all six are built; the end-to-end job is their first run on
 real Linux, see `clients/README.md`):

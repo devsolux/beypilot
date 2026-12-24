@@ -23,6 +23,7 @@ def test_each_remapping_flag_reaches_cargo_whole(tmp_path, folder):
     script.parent.mkdir(parents=True)
     home.mkdir()
     shutil.copyfile(REPO / SCRIPT, script)
+    shutil.copyfile(REPO / "pyproject.toml", root / "pyproject.toml")
     fakes, seen = tmp_path / "fakes", tmp_path / "seen"
     fakes.mkdir()
     for name, body in (

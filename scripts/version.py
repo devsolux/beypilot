@@ -5,9 +5,8 @@
     python3 scripts/version.py check          every copy matches pyproject.toml
     python3 scripts/version.py set X.Y.Z      write pyproject.toml and every copy
 
-Cargo, Swift, the app's Info.plist and the MSI scripts cannot read
-pyproject.toml, so each keeps a literal copy. This script is the only thing
-that writes them; `check` (make version-check, the pre-commit hook,
+Cargo, Swift and the app's Info.plist cannot read pyproject.toml, so each keeps
+a literal copy. This script is the only thing that writes them; `check` (make version-check, the pre-commit hook,
 tests/test_version.py and the Release workflow) fails when one drifts. To add
 a copy, add it to COPIES. Stdlib only (Python 3.13+, the project's floor).
 
@@ -27,7 +26,7 @@ from collections.abc import Callable
 ROOT = Path(__file__).resolve().parent.parent
 
 # MAJOR.MINOR.PATCH, no leading zeros, no pre-release or build suffix: SoluxHub,
-# which updates the Mac app, and the MSI (ProductVersion) accept only that.
+# which installs and updates Beypilot, accepts only that.
 SEMVER = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)")
 
 
@@ -81,8 +80,6 @@ COPIES: tuple[Copy, ...] = (
         "Mac app hello (MAJOR.MINOR)",
         value=_major_minor,
     ),
-    Copy("clients/windows/packaging/build-msi.ps1", r'\[string\] \$Version = "([^"]*)"', "MSI build default"),
-    Copy("clients/windows/packaging/check-msi.ps1", r"out/Beypilot-([^/\s]*)-x64\.msi", "MSI check example"),
 )
 
 

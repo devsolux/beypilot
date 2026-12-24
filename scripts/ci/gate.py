@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Small checks of the CI gate (make ci) that no off-the-shelf tool does. Stdlib only.
+"""Small checks that no off-the-shelf tool does (make ci, make security, make audit). Stdlib only.
 
     python3 scripts/ci/gate.py pins [--out FILE]   every Python dependency is pinned exactly;
                                                    writes them (markers dropped) for pip-audit
@@ -7,8 +7,10 @@
     python3 scripts/ci/gate.py conflicts           no merge conflict markers in any tracked text file
     python3 scripts/ci/gate.py workflows           workflow policy: release-only triggers (v* tags,
                                                    workflow_dispatch), actions pinned by commit,
-                                                   read-only token by default, a timeout on every
-                                                   job, no continue-on-error
+                                                   fixed runners, a timeout on every job, write
+                                                   access only in `sign` and `publish`, which run
+                                                   no code from here, no value of a run inside a
+                                                   script, artifacts that expire
 
 Exit code 0 when the check passes, 1 with one line per problem otherwise.
 """
@@ -60,6 +62,8 @@ MACHINE_PATH = re.compile(
     r"/Users/(?!Shared\b)[A-Za-z0-9._-]+|/home/[a-z][a-z0-9._-]+|[A-Z]:\\{1,2}Users\\{1,2}(?!runneradmin\b)\w+"
 )
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[A-Za-z][\w.-]*")
+AT_DOMAIN = re.compile(r"@[\w-]+\.[A-Za-z]")
+NAME_CHAR = re.compile(r"[\w.+-]")
 EMAIL_OK = re.compile(r"@(example\.(com|org|net)|users\.noreply\.github\.com)$")
 # A git host's SSH remote (`git@github.com:owner/repo.git`): `git` is the
 # host's shared login, not a person's address. Only that login, and only
@@ -80,12 +84,21 @@ def tracked_text_files() -> list[Path]:
 
 
 def emails(line: str) -> list[str]:
-    """The addresses in `line` that may be a person's."""
-    return [
-        m.group(0)
-        for m in EMAIL.finditer(line)
-        if not EMAIL_OK.search(m.group(0)) and not GIT_SSH_REMOTE.match(line, m.start())
-    ]
+    """The addresses in `line` that may be a person's.
+
+    It starts at each `@` and walks back to the start of the name. Searching
+    with EMAIL from every position takes minutes on the fixtures, whose lines
+    hold runs of tens of thousands of letters.
+    """
+    found = []
+    for at in AT_DOMAIN.finditer(line):
+        start = at.start()
+        while start and NAME_CHAR.match(line, start - 1):
+            start -= 1
+        m = EMAIL.match(line, start)
+        if m and not EMAIL_OK.search(m.group(0)) and not GIT_SSH_REMOTE.match(line, start):
+            found.append(m.group(0))
+    return found
 
 
 def leaks() -> list[str]:
@@ -139,10 +152,13 @@ TOP_KEY = re.compile(r"^([A-Za-z_][\w-]*):")
 JOB_KEY = re.compile(r"^  ([A-Za-z_][\w-]*)\s*:(?:\s*(?:#.*)?)$")
 READ_ONLY = re.compile(r"^permissions:\s*(\{\s*\}|read-all)?\s*$")
 
-# GitHub Actions builds releases only; CI, tests and scans run locally (make ci).
+# GitHub Actions builds releases only; every other check runs locally (Makefile).
 # So a workflow may run on a pushed v* tag or by hand, and on nothing else: no
 # push to a branch, no pull_request(_target), no schedule, no other event.
 ALLOWED_EVENTS = ("push", "workflow_dispatch")
+RUNNERS = ("ubuntu-24.04", "ubuntu-24.04-arm", "macos-26", "macos-26-intel", "windows-2025", "windows-11-arm")
+# The only jobs with write access, and what they may write.
+WRITERS = {"sign": {"id-token", "attestations"}, "publish": {"contents"}}
 EVENT_KEY = re.compile(r"^(\s+)([A-Za-z_][\w-]*):\s*(.*?)\s*$")
 LIST_ITEM = re.compile(r"^\s*-\s*(.+?)\s*$")
 
@@ -176,7 +192,7 @@ def trigger_problems(rel: Path | str, head: str | None, body: list[str]) -> list
         if name not in ALLOWED_EVENTS:
             problems.append(
                 f"{rel}: trigger {name} is not allowed: Actions run releases only "
-                "(push of v* tags, workflow_dispatch); run checks locally (make ci)"
+                "(push of v* tags, workflow_dispatch); run checks locally (make release-check)"
             )
             continue
         if name != "push":
@@ -203,6 +219,65 @@ def trigger_problems(rel: Path | str, head: str | None, body: list[str]) -> list
     return problems
 
 
+def _steps(body: list[str]) -> list[list[str]]:
+    """The steps of a job, each as its lines."""
+    steps: list[list[str]] = []
+    if "    steps:" in body:
+        for line in body[body.index("    steps:") + 1 :]:
+            if line.startswith("      - "):
+                steps.append([])
+            if steps:
+                steps[-1].append(line)
+    return steps
+
+
+def _script(step: list[str]) -> list[str]:
+    """The lines of a step's shell script."""
+    for i, line in enumerate(step):
+        if m := re.match(r"^(\s*(?:- )?)run:\s*(.*)$", line):
+            deeper = [l for l in step[i + 1 :] if len(l) - len(l.lstrip()) > len(m.group(1))]
+            return [m.group(2), *deeper]
+    return []
+
+
+def job_problems(where: str, name: str, body: list[str]) -> list[str]:
+    out = []
+    if not any(re.match(r"^    timeout-minutes:\s*\d+", line) for line in body):
+        out.append(f"{where} has no timeout-minutes")
+    for line in body:
+        m = re.match(r"^\s+(?:- )?(?:runs-on|runner):\s*(\S.*?)\s*(?:#.*)?$", line)
+        if m and m.group(1) not in (*RUNNERS, "${{ matrix.runner }}"):
+            out.append(f"{where} runs on {m.group(1)}, allowed are {', '.join(RUNNERS)}")
+    if "    permissions:" in body:
+        for line in body[body.index("    permissions:") + 1 :]:
+            m = re.match(r"^      ([\w-]+):\s*(\w+)", line)
+            if not m:
+                break
+            if m.group(2) == "write" and m.group(1) not in WRITERS.get(name, set()):
+                out.append(f"{where} may not have {m.group(1)}: write")
+    elif any(line.startswith("    permissions:") for line in body):
+        out.append(f"{where}: write its permissions one by one")
+    for step in _steps(body):
+        text = "\n".join(step)
+        action = next((m.group(1) for line in step if (m := USES.match(line))), "")
+        if action.startswith("actions/checkout@") and "persist-credentials: false" not in text:
+            out.append(f"{where}: a checkout without persist-credentials: false")
+        if name in WRITERS and action.startswith(("actions/checkout@", "actions/cache", "./")):
+            out.append(f"{where} may not use {action.split('@')[0]}: it runs nothing from the repository")
+        if action.startswith("actions/upload-artifact@") and not (
+            "if-no-files-found: error" in text and "retention-days:" in text
+        ):
+            out.append(f"{where}: an upload without if-no-files-found: error and retention-days")
+        # The attestation is an addition; its absence must not stop a release.
+        if "continue-on-error:" in text and not action.startswith("actions/attest@"):
+            out.append(f"{where}: continue-on-error is not allowed (skip the one test instead)")
+        if any("${{" in line for line in _script(step)):
+            out.append(f"{where}: a script with ${{{{ }}}} inside; hand the value over in env")
+    if name == "publish" and not any(line.startswith("    if:") and "event_name == 'push'" in line for line in body):
+        out.append(f"{where} must check that a pushed tag started the run (github.event_name == 'push')")
+    return out
+
+
 def workflow_problems(path: Path) -> list[str]:
     rel = path.relative_to(ROOT)
     lines = path.read_text().splitlines()
@@ -217,7 +292,7 @@ def workflow_problems(path: Path) -> list[str]:
             continue
         if "pull_request_target" in line:
             problems.append(f"{rel}:{i}: pull_request_target is not allowed")
-        if re.match(r"^\s*continue-on-error:", line):
+        if re.match(r"^ {0,4}continue-on-error:", line):
             problems.append(f"{rel}:{i}: continue-on-error is not allowed (skip the one test instead)")
         m = USES.match(line)
         if m and not m.group(1).startswith("./") and not PINNED.match(m.group(1)):
@@ -250,8 +325,7 @@ def workflow_problems(path: Path) -> list[str]:
         if not (READ_ONLY.match(head) and (body == [] or all(re.fullmatch(r"[\w-]+:\s*(read|none)", b) for b in body))):
             problems.append(f"{rel}: top-level permissions must be read-only: {' '.join([head.strip(), *body])}")
     for name, body in jobs.items():
-        if not any(re.match(r"^    timeout-minutes:\s*\d+", l) for l in body):
-            problems.append(f"{rel}: job {name} has no timeout-minutes")
+        problems += job_problems(f"{rel}: job {name}", name, body)
     return problems
 
 

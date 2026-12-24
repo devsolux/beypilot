@@ -105,32 +105,42 @@ twice into a stop while ignoring the agent's own tagged Esc.
 
 ## Windows test coverage
 
-No checks run on GitHub-hosted runners for pull requests or pushes: the gate is
-local (`make ci`, CONTRIBUTING.md). From a Mac, `make ci` runs Clippy for the
-Windows backends (`--target x86_64-pc-windows-msvc`) and every Windows test
-that does not need a Windows desktop; `make check-windows` type-checks them.
-On a Windows machine, `cargo test -p beypilot-windows` with
-`BEYPILOT_WINDOWS_E2E=1` runs the desktop end-to-end tests against the fixture
-app: capture, UI Automation and the hooks.
+Every test that needs no Windows desktop runs on any OS: `make test-windows`,
+and `make check-windows` type-checks the Windows backends from a Mac. On a
+Windows machine, `cargo test -p beypilot-windows` with `BEYPILOT_WINDOWS_E2E=1`
+runs the desktop end-to-end tests against the fixture app: capture, UI
+Automation and the hooks.
 
-The [Release workflow](../../.github/workflows/release.yml) `msi` job builds
-the installer on a Windows runner, then installs, checks and removes it, on a
-`v*` tag or when run by hand (Actions, Release, Run workflow), which builds and
-checks the MSI and AppImage without releasing anything.
+What only Windows can prove runs in the
+[Release workflow](../../.github/workflows/release.yml), for a release and in a
+dry run: those desktop tests, the launcher in `cmd.exe`, and the installer
+(install, start, update, uninstall) on x64 and on ARM64.
 
 Try the release on your own setup and report differences, especially for
 particular apps, Windows versions and display configurations.
 
 ## Packaging
 
-`packaging/build-msi.ps1` builds `Beypilot-<version>-x64.msi` (WiX 5, pinned):
-the release client in `bin\` (added to PATH), the python.org Windows
+`packaging/build.py` builds `Beypilot-<version>-windows-<x64|arm64>.exe`, an
+NSIS installer (`packaging/Beypilot.nsi`; NSIS is pinned by SHA-256): the
+release client in `bin\` (added to the user's PATH), the python.org Windows
 embeddable Python in `brain\python\` (version and SHA-256 pinned in the
 script), the brain and its dependencies next to it, `beypilot-brain.cmd`
 to start it on loopback, and `beypilot.cmd`, the Start menu entry. Only
 `bin\` goes on PATH, so `bin\beypilot-brain.cmd` runs the brain launcher one
 folder up: `beypilot-brain.cmd` (arguments pass through, e.g. `--port 8799`)
 and `beypilot-windows` both work by name in a new terminal (public #1105).
+
+- **For one user, without administrator rights.** It installs into
+  `%LOCALAPPDATA%\Programs\Beypilot`, always the same folder, and starts
+  nothing. With `/S` it shows no window and asks nothing. The exit code is 0
+  only when Beypilot is completely installed.
+- **Updates.** The new version is unpacked next to the old one first. When
+  Beypilot or its brain is running, the installer says which one to close (with
+  `/S` it ends with code 1) and the old version stays as it is. SoluxHub finds
+  the installed version in the registry key
+  `HKEY_CURRENT_USER\Software\SoluxHub\Apps\com.devsolux.beypilot` (`Program`
+  and `Version`), which the installer writes last and the uninstaller deletes.
 
 - **Started by hand.** `beypilot-windows` run from a terminal, without
   `--fake`, starts the bundled brain itself when nothing listens at `--brain`
@@ -190,8 +200,7 @@ and `beypilot-windows` both work by name in a new terminal (public #1105).
 
 - **What a user sees.** The installer shows the license, its progress and a
   last page that says where Beypilot was installed and that it is in the
-  Start menu (WiX's UI extension, pinned to the WiX version). The Start menu
-  entry "Beypilot" (all users) runs `beypilot.cmd`. It first says that the
+  Start menu. The Start menu entry "Beypilot" runs `beypilot.cmd`. It first says that the
   Windows preview plans each task and shows what it would do, and does not
   click or type yet. It starts the brain in its own minimized window through
   `beypilot-brain.cmd`; if a brain it did not start already answers, it says
@@ -200,27 +209,19 @@ and `beypilot-windows` both work by name in a new terminal (public #1105).
   task: fake backends, so the check installs no input hooks and captures no
   screen), then asks for tasks and runs each one with `beypilot-windows` in
   dry-run. `cmd.exe` runs both launchers, so no new program ships for them;
-  the build writes them with CRLF line ends. Apps and features lists Beypilot
-  with links to the project and its issues, and removes it.
-- **Package check.** Before installing anything, the Release workflow's
-  `msi` job runs `scripts/ci/check_msi.py tables` on the built MSI. It reads
-  the MSI's own database and fails unless it ships `beypilot.cmd`, both
-  `beypilot-brain.cmd` copies, the client, the brain's `python.exe` and
-  `LICENSE.txt`, the Start menu entry running `beypilot.cmd`, the PATH entry,
-  the setup pages and the upgrade code. The same script runs locally with
-  msitools: `python3 scripts/ci/check_msi.py tables <msi>`.
+  the build writes them with CRLF line ends. Installed apps in Windows
+  Settings lists Beypilot and removes it.
 - **No Visual C++ runtime needed.** The client links the C runtime in
   (`+crt-static`): a clean Windows has no Visual C++ runtime. Build machines
-  have it, so the build checks the client's imports (`check_msi.py imports`)
+  have it, so the build checks the client's imports
   instead.
-- **Install check.** The Release workflow's `msi` job runs
-  `packaging/check-msi.ps1` on the runner after the build. It installs the
-  MSI silently and checks the Apps and features entry (name, version,
-  publisher, uninstall command), the Start menu entry and its target, the
-  installed files, that the installed brain imports, and, with the PATH a
-  new terminal gets, that `beypilot-brain.cmd` and `beypilot-windows` are
-  found by name and the brain starts by name. Then it uninstalls
-  and checks that the entry, the Start menu entry and the folder are gone.
+- **Install check.** `packaging/check.py installer <file> <version>` runs on
+  GitHub's Windows runners, never on a computer where Beypilot is installed. It
+  installs silently and checks the exit code, the folder, both registry values,
+  the entry in Installed apps, the Start menu entry and the user's PATH; that
+  the installed brain imports and both programs say the version; that an
+  update over a running Beypilot fails and changes nothing; that an update of a
+  closed one works; and that uninstalling leaves nothing behind.
 
 - **Signed Python.** Windows Smart App Control, which runs only signed or
   reputable code, blocked the unsigned `_asyncio.pyd` and `_overlapped.pyd` of
@@ -256,10 +257,12 @@ and `beypilot-windows` both work by name in a new terminal (public #1105).
   headers and the other extension modules are left out. The build, and the
   install check on the installed copy, import these modules and fail if they
   do not load.
-- **Still unsigned:** the client and the compiled parts of some dependency
-  wheels (cffi, cryptography, msgpack, pillow, pydantic-core, pywin32,
-  rpds-py, websockets). The build prints them; Smart App Control judges those
-  by reputation.
+- **Signatures.** With the Azure values set (CONTRIBUTING.md, "Checks and
+  releases"), the workflow signs the client, the compiled parts of dependency
+  wheels that have no signature of their own (cffi, cryptography, msgpack,
+  pillow, pydantic-core, pywin32, rpds-py, websockets), the uninstaller and the
+  installer. Without them these stay unsigned, and Smart App Control judges
+  them by reputation. `out\<arch>\unsigned.txt` lists them.
 - **Isolated brain:** `beypilot-brain.cmd` runs `python.exe -I -B`, so user
   site-packages, `PYTHONPATH` and `PYTHONUSERBASE` cannot load code into it.
 - **No build-machine paths:** the client is built with `--remap-path-prefix`
@@ -270,9 +273,11 @@ and `beypilot-windows` both work by name in a new terminal (public #1105).
   and the build fails if any staged file still names the checkout, the stage
   folder or the cargo home.
 
-It builds a file; it does not sign, upload or publish. The Release workflow's
-`msi` job runs it with Python 3.13 as the host.
+It builds a file; it does not sign, upload or publish. On Windows, with the
+pinned Rust toolchain, PowerShell 7 and the Python version named in the script
+as the host:
 
 ```
-pwsh clients/windows/packaging/build-msi.ps1 -HostPython python
+python clients/windows/packaging/build.py stage --arch x64
+python clients/windows/packaging/build.py installer --arch x64
 ```

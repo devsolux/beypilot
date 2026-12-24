@@ -113,7 +113,7 @@
         <h1>Talk to your computer.<br><span class="grad">It clicks.</span></h1>
         <p class="lede">Beypilot is a voice and screen agent for Mac, Windows and Linux. Say what you want, and it sees the screen and clicks, types and scrolls in your apps, with the model you choose.</p>
         <div class="actions">
-          <a class="btn btn-lg" href="https://github.com/devsolux/beypilot/releases/latest/download/Beypilot-macOS.dmg">
+          <a class="btn btn-lg" href="https://github.com/devsolux/beypilot/releases/latest">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 19h16"/></svg>
             Download for Mac
           </a>
@@ -310,27 +310,27 @@
         <article class="card platform">
           <h3>Mac</h3>
           <p class="req">macOS 14 or later, Apple silicon</p>
-          <a class="btn" href="https://github.com/devsolux/beypilot/releases/latest/download/Beypilot-macOS.dmg">Download <code>.dmg</code></a>
+          <a class="btn" href="https://github.com/devsolux/beypilot/releases/latest">Download <code>macos-aarch64.dmg</code></a>
           <p class="how">Not signed with an Apple Developer ID yet: open it once, then click <b>Open Anyway</b> in System Settings &gt; Privacy &amp; Security. The one-line installer below skips this step.</p>
         </article>
         <article class="card platform">
           <h3>Windows <span class="tag">Preview</span></h3>
-          <p class="req">Windows x64</p>
-          <a class="btn" href="https://github.com/devsolux/beypilot/releases/latest/download/Beypilot-windows-x64.msi">Download <code>.msi</code></a>
-          <p class="how">The client and its brain in one installer. It is not signed yet, so SmartScreen may warn the first time.</p>
+          <p class="req">Windows 10 or later, x64 or ARM64</p>
+          <a class="btn" href="https://github.com/devsolux/beypilot/releases/latest">Download <code>windows-x64.exe</code></a>
+          <p class="how">The client and its brain in one installer, without administrator rights. On an ARM computer take <code>windows-arm64.exe</code>. It is not signed yet, so SmartScreen may warn the first time.</p>
         </article>
         <article class="card platform">
           <h3>Linux <span class="tag">Preview</span></h3>
-          <p class="req">x86_64, X11 and Wayland</p>
-          <a class="btn" href="https://github.com/devsolux/beypilot/releases/latest/download/Beypilot-linux-x86_64.AppImage">Download <code>.AppImage</code></a>
-          <p class="how">Make it executable with <code>chmod +x</code> and run it, or use the one-line installer.</p>
+          <p class="req">x86_64 or aarch64, glibc 2.39 or later, X11 and Wayland</p>
+          <a class="btn" href="https://github.com/devsolux/beypilot/releases/latest">Download <code>linux-x86_64.AppImage</code></a>
+          <p class="how">Make it executable with <code>chmod +x</code> and run it, or use the one-line installer. On an ARM computer take <code>linux-aarch64.AppImage</code>.</p>
         </article>
       </div>
       <div class="oneliner">
         <code id="install-cmd">curl -fsSL https://devsolux.github.io/beypilot/install.sh | sh</code>
         <button class="copy" type="button" data-copy="install-cmd" hidden>Copy</button>
       </div>
-      <p class="note">Mac and Linux. It checks the download against the release's <code>SHA256SUMS</code> before it installs anything. Beypilot has no updater: download a new version from the release page. <a href="https://github.com/devsolux/beypilot/releases/latest">Release notes and checksums</a> · <a href="https://github.com/devsolux/beypilot#readme">Build from source</a></p>
+      <p class="note">Mac and Linux. It checks the download against the release's <code>SHA256SUMS</code> before it installs anything. Beypilot has no updater: SoluxHub, the DevSolux launcher, installs new versions, or you download them from the release page. <a href="https://github.com/devsolux/beypilot/releases/latest">Release notes and checksums</a> · <a href="https://github.com/devsolux/beypilot#readme">Build from source</a></p>
     </div>
   </section>
 

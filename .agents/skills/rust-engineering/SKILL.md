@@ -62,7 +62,7 @@ These come from `clients/MONOREPO.md` and are not open to refactoring:
 8. **Dependencies are pinned and approved.** `name = "=x.y.z"`, checksums in
    `Cargo.lock`, `--locked` everywhere, crates.io only (`clients/deny.toml`).
    A new crate, toolchain or MSRV change, or lint-policy change needs the
-   user's agreement and a clean `make audit`.
+   user's agreement and a clean `make ci-deps`.
 9. **Claims need evidence.** Call something faster only after a measurement;
    call a check passed only after it ran.
 10. **No lint suppression as a shortcut.** Fix the cause; an `#[allow]` needs
@@ -102,7 +102,7 @@ make test-clients     # end-to-end against the real brain with the fake model
 make test-gate-parity # or test-lines-parity, when a brain port changed
 ```
 
-`make ci-rust` runs the whole Rust part of the gate.
+`make ci-rust` runs every Rust check at once; use it for a wide change.
 
 ## Report
 

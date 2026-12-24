@@ -1,12 +1,13 @@
 # Beypilot: one-word entry points. Everything stays inside this folder (.venv, app/build).
-# All CI, tests and security scans run here, locally (make ci, make security,
-# make audit). GitHub Actions only builds releases (.github/workflows/release.yml).
+# Tests and scans run here, locally, once before a release (make release-check).
+# GitHub Actions only builds releases (.github/workflows/release.yml).
 PY := .venv/bin/python
 CLI := $(PY) -m beypilot.cli
 
 .PHONY: install app app-debug app-adhoc forget-signing brain-only open brain doctor demo dmg dmg-check test test-python test-swift clean help
 
 help:
+	@echo "make setup       a new clone: .venv, the pinned tools and the pre-commit hook"
 	@echo "make install     fresh install: make clean, then make app from nothing (needs the network)"
 	@echo "make app         Python brain + Beypilot.app in one go (scripts/install.sh), signed with a"
 	@echo "                 stable identity so rebuilds keep macOS permissions (the build says which)"
@@ -17,7 +18,7 @@ help:
 	@echo "make doctor      check permissions, keys and models, with fixes in plain words"
 	@echo "make demo        safe dry run in the terminal with the scripted demo model (no key)"
 	@echo "make brain       run the brain on ws://127.0.0.1:8765 (the app starts one by itself)"
-	@echo "make dmg         dist/Beypilot.dmg with the brain inside, and the package for SoluxHub (scripts/build_dmg.sh)"
+	@echo "make dmg         dist/: the DMG with the brain inside, and the package for SoluxHub (scripts/build_dmg.sh)"
 	@echo "make dmg-check   mount it and prove the app runs its bundled brain (scripts/check_dmg.sh)"
 	@echo "make bench-speed end of speech to feedback, first action and written answer, offline (scripts/bench_speed.py)"
 	@echo "make bench-report  BENCHMARKS.md from the raw runs in benchmarks/ (scripts/bench_report.py)"
@@ -27,20 +28,23 @@ help:
 	@echo "make check-windows  type-check the real Windows backends from any OS (rustup target add x86_64-pc-windows-msvc)"
 	@echo "make check-linux type-check the Linux client for x86_64 Linux from any OS (rustup target)"
 	@echo ""
-	@echo "Local gate (nothing runs on GitHub-hosted runners but the release build):"
-	@echo "make ci          the merge gate: version, lint, schema, tests with coverage, Rust, Swift, security, audit"
-	@echo "make security    secrets (gitleaks), workflows (actionlint, zizmor), leak scan, conflicts, trivy fs"
-	@echo "make audit       known vulnerabilities: pip-audit, cargo-deny, trivy fs (make schedule-audit: weekly)"
-	@echo "make hooks       install the git hooks: pre-commit (fast checks) and pre-push (make ci)"
+	@echo "While working: make fmt, and the tests of the part you changed. The pre-commit hook does the rest."
 	@echo "make fmt         format Python (ruff) and Rust (cargo fmt), and apply safe lint fixes"
-	@echo "make act-release run the Release workflow's Linux jobs in Docker (act, linux/amd64)"
+	@echo "make hooks       install the pre-commit hook (part of make setup); there is no pre-push hook"
+	@echo ""
+	@echo "Full checks, once before a release (CONTRIBUTING.md, Checks and releases):"
+	@echo "make release-check  ci, security and audit, then version, changelog and the release scripts' tests"
+	@echo "make release-tag    tag this commit as v<version>; refuses without a passed release-check"
+	@echo "make ci          format, lint, types, every test and a build"
+	@echo "make security    secrets (gitleaks), trivy, workflows (actionlint, zizmor, policy), leaks, conflicts"
+	@echo "make audit       known vulnerabilities (pip-audit, cargo-deny, trivy) and what is outdated"
+	@echo "make act-release try a changed Release workflow: its Linux jobs in Docker (act, linux/amd64)"
+	@echo ""
 	@echo "make icons       write every icon (app, menu bar, Linux, Windows, website) from packaging/icons/"
 	@echo ""
 	@echo "Version (one source: [project] version in pyproject.toml):"
 	@echo "make version     print it"
 	@echo "make set-version V=X.Y.Z  write it to pyproject.toml and every copy (scripts/version.py)"
-	@echo "make release-tag tag the clean tree as v<version> (then: git push origin v<version>);"
-	@echo "                 CHANGELOG.md needs a ## [<version>] section first (Keep a Changelog)"
 	@echo ""
 	@echo "make clean       remove .venv, build output, caches, .tools and .scratch (keeps runs/ and .env)"
 
@@ -133,7 +137,7 @@ WINDOWS_TARGET := x86_64-pc-windows-msvc
 RUSTUP ?= $(shell command -v rustup 2>/dev/null || echo /opt/homebrew/opt/rustup/bin/rustup)
 LINUX_TARGET := x86_64-unknown-linux-gnu
 
-# The dev venv runs the Python the DMG, the MSI and the AppImage ship (scripts/dmg_brain.py),
+# The dev venv runs the Python the DMG and the AppImage ship (scripts/dmg_brain.py),
 # whose Unicode tables the gate and line parity fixtures were recorded with.
 DEV_PYTHON ?= 3.13
 
@@ -195,7 +199,7 @@ check-linux:
 e2e-linux: venv
 	BEYPILOT_PYTHON=$(abspath $(PY)) clients/linux/scripts/e2e.sh
 
-# Linux x86_64 only: builds .scratch/appimage/Beypilot-x86_64.AppImage. Never publishes.
+# Linux x86_64 and aarch64, for the machine it runs on: .scratch/appimage/. Never publishes.
 appimage-linux:
 	clients/linux/packaging/build-appimage.sh
 
@@ -205,17 +209,16 @@ test-macos:
 build-clients:
 	cargo build --locked --release --manifest-path $(CLIENTS)
 
-# ---------------------------------------------------------------- local gate (CONTRIBUTING.md: The merge gate)
-# Everything a hosted CI would run, run here instead, on the developer's Mac:
-# GitHub Actions only builds releases (.github/workflows/release.yml).
-#   make ci        the merge gate, in this order, stopping at the first problem
-#   make security  secrets, workflows, leak scan, conflict markers, trivy
-#   make audit     known vulnerabilities in every pin and lock (also weekly: make schedule-audit)
-# The git hooks (.pre-commit-config.yaml, make hooks) run the fast checks on
-# each commit and make ci on each push.
-# Tools are pinned and checksum-verified into .tools/ by scripts/ci/tools.sh
-# (trivy, pre-commit and act come from Homebrew); Rust comes from rustup's
-# pinned toolchain, never a Homebrew cargo on PATH.
+# ---------------------------------------------------------------- checks (CONTRIBUTING.md: Checks and releases)
+# Nothing here runs for a commit or a push. The pre-commit hook
+# (.pre-commit-config.yaml) takes seconds; the full set runs once, before a tag:
+#   make release-check   ci, security, audit, then what a release needs besides
+#   make ci              format, lint, types, every test, a build
+#   make security        secrets, trivy, workflows, leak scan, conflict markers
+#   make audit           known vulnerabilities; outdated versions are only reported
+# Each stops at the first problem. Tools are pinned and checksum-verified into
+# .tools/ by scripts/ci/tools.sh (trivy, pre-commit, gh and act come from
+# Homebrew); Rust comes from rustup's pinned toolchain, never a Homebrew cargo.
 TOOLS_BIN := .tools/bin
 TPY := .tools/venv/bin
 # The pinned toolchain's own folder first on PATH, so cargo, rustc, clippy and
@@ -235,25 +238,45 @@ endif
 # Own temp folder: the shared system one is cleaned up by other pytest runs on
 # the same machine, which fails tests at setup.
 PYTEST_ARGS := -p no:cacheprovider --basetemp .scratch/pytest-tmp
+# mypy's findings from before it became a check. The number may only go down:
+# lower it with each fix (make ci-types says when). Next review: 2027-03-24.
+MYPY_MAX := 140
 # These scans only use the standard library. Prefer an existing project
 # interpreter, else any Python 3.13+ on the PATH.
 GATE_PY = $(firstword $(wildcard $(PY)) $(wildcard $(TPY)/python) python3)
 LEAK_SCAN = $(GATE_PY) scripts/ci/gate.py leaks
 VERSION_PY = $(GATE_PY) scripts/version.py
 
-.PHONY: ci security audit tools fmt git-repo hooks hook-secrets
-.PHONY: ci-lint ci-style ci-types ci-schema ci-python ci-rust ci-swift ci-swift-lint
-.PHONY: ci-secrets ci-deps ci-workflows ci-leaks ci-conflicts ci-trivy
-.PHONY: version version-check set-version release-tag act-list act-release schedule-audit unschedule-audit icons
+.PHONY: setup ci security audit release-check tools fmt fmt-rust git-repo hooks
+.PHONY: ci-lint ci-style ci-types ci-schema ci-python ci-rust ci-swift ci-swift-lint ci-build
+.PHONY: ci-secrets ci-deps ci-outdated ci-workflows ci-leaks ci-conflicts ci-trivy
+.PHONY: version version-check set-version release-ready release-tests release-tag
+.PHONY: act-list act-release schedule-audit unschedule-audit icons
 
-ci: version-check ci-lint ci-schema ci-python ci-rust ci-swift security audit
+# A new clone: the dev venv, the pinned tools and the pre-commit hook.
+setup: venv tools hooks
+
+ci: version-check ci-lint ci-schema ci-python ci-rust ci-swift ci-build
 	@echo "make ci: PASS"
 
-security: ci-secrets ci-workflows ci-leaks ci-conflicts ci-trivy
+security: ci-secrets ci-trivy ci-workflows ci-leaks ci-conflicts
 	@echo "make security: PASS"
 
-audit: ci-deps ci-trivy
+audit: ci-deps ci-trivy ci-outdated
 	@echo "make audit: PASS"
+
+# The full set, once, on the commit that becomes the release. The result is
+# kept inside .git (scripts/release/tag.py), and make release-tag asks for it.
+# One step per line: make -n runs lines with $(MAKE), and must not record a pass.
+release-check: git-repo
+	@[ "$$(uname -s)" = Darwin ] || { echo "make release-check needs macOS: it tests the Mac app"; exit 1; }
+	@$(GATE_PY) scripts/release/tag.py begin
+	@$(MAKE) ci
+	@$(MAKE) security
+	@$(MAKE) audit
+	@$(MAKE) release-ready
+	@$(MAKE) release-tests
+	@$(GATE_PY) scripts/release/tag.py pass
 
 CI_TOOLS := tools-python tools-gitleaks tools-actionlint tools-cargo-deny
 .PHONY: $(CI_TOOLS)
@@ -262,9 +285,11 @@ tools: $(CI_TOOLS)
 $(CI_TOOLS):
 	@scripts/ci/tools.sh $(@:tools-%=%)
 
-fmt: tools-python
+fmt: tools-python fmt-rust
 	$(TPY)/ruff check --fix .
 	$(TPY)/ruff format .
+
+fmt-rust:
 	$(CARGO) fmt --manifest-path $(CLIENTS) --all
 
 # The secret scan, the leak and conflict scans (git ls-files) and the hooks need a repository.
@@ -282,27 +307,33 @@ icons: venv
 version:
 	@$(VERSION_PY) show
 
-# Every literal copy (the package, Cargo, the Mac app, the MSI scripts) matches pyproject.toml.
+# Every literal copy (the package, Cargo, the Mac app) matches pyproject.toml.
 version-check:
 	@$(VERSION_PY) check
 
-# make set-version V=1.1.0: writes pyproject.toml and every copy. Then commit and make release-tag.
+# make set-version V=1.1.0: writes pyproject.toml and every copy. Then the
+# changelog, the commit, make release-check and make release-tag.
 set-version:
 	@[ -n "$(V)" ] || { echo "usage: make set-version V=X.Y.Z"; exit 2; }
 	@$(VERSION_PY) set "$(V)"
 
-# Tags the committed tree as v<version>. Pushing the tag starts the Release workflow.
-# CHANGELOG.md (Keep a Changelog) must have the release's section, ## [<version>] - YYYY-MM-DD.
+# What a release needs besides ci, security and audit: a version higher than
+# every tag, its section in CHANGELOG.md (## [<version>] - YYYY-MM-DD), and a
+# commit on main whose message does not switch GitHub Actions off.
+release-ready: git-repo
+	@$(GATE_PY) scripts/release/ready.py local
+
+release-tests: venv
+	@mkdir -p .scratch
+	$(PY) -m pytest $(PYTEST_ARGS) tests/test_release_*.py tests/test_version.py
+
+# Tags this commit as v<version>, if make release-check passed for exactly this
+# commit and nothing is uncommitted. Pushing the tag starts the Release workflow.
 release-tag: git-repo version-check
-	@v=$$($(VERSION_PY) show); \
-	if [ -n "$$(git status --porcelain)" ]; then echo "uncommitted changes: commit them before tagging"; exit 1; fi; \
-	if git rev-parse -q --verify "refs/tags/v$$v" >/dev/null; then echo "v$$v is already tagged: make set-version V=<next> first"; exit 1; fi; \
-	if ! grep -q "^## \[$$v\]" CHANGELOG.md 2>/dev/null; then \
-		echo "CHANGELOG.md has no ## [$$v] section: add the release's changes there, commit, then tag"; exit 1; fi; \
-	git tag -a "v$$v" -m "Beypilot v$$v" && echo "tagged v$$v; start the release with: git push origin v$$v"
+	@$(GATE_PY) scripts/release/tag.py create
 
 # ---------------------------------------------------------------- lint, tests
-# Lint: ruff (rules in pyproject.toml), ruff format, cargo fmt; mypy reports only.
+# Lint: ruff (rules in pyproject.toml), ruff format, cargo fmt, mypy.
 ci-lint: ci-style ci-types
 
 ci-style: tools-python
@@ -311,14 +342,20 @@ ci-style: tools-python
 	$(CARGO) fmt --manifest-path $(CLIENTS) --all --check
 
 ci-types: tools-python venv
-	@n=$$($(TPY)/mypy --python-executable $(PY) 2>&1 | grep -c ': error:' || true); \
-		echo "mypy (report only, not a gate yet): $$n error(s) in src/"
+	@mkdir -p .scratch/ci
+	@code=0; $(TPY)/mypy --platform darwin --python-executable $(PY) >.scratch/ci/mypy.txt 2>&1 || code=$$?; \
+		if [ $$code -gt 1 ]; then cat .scratch/ci/mypy.txt; exit $$code; fi; \
+		n=$$(sed -n 's/^Found \([0-9][0-9]*\) error.*/\1/p' .scratch/ci/mypy.txt); n=$${n:-0}; \
+		if [ $$n -gt $(MYPY_MAX) ]; then cat .scratch/ci/mypy.txt; \
+			echo "mypy: $$n errors, at most $(MYPY_MAX) are accepted: fix the new ones"; exit 1; fi; \
+		echo "mypy: $$n errors, $(MYPY_MAX) accepted (all in .scratch/ci/mypy.txt)"; \
+		if [ $$n -lt $(MYPY_MAX) ]; then echo "mypy: set MYPY_MAX to $$n in the Makefile"; fi
 
 # The protocol schema is valid JSON Schema and every example in it validates,
 # and the brain's frames match it (tests/test_protocol_spec.py).
 ci-schema: venv
 	@mkdir -p .scratch  # --basetemp's parent: a fresh checkout has no .scratch yet
-	$(PY) -m pytest $(PYTEST_ARGS) tests/test_protocol_spec.py
+	$(PY) -m pytest -p no:cacheprovider --basetemp .scratch/pytest-schema tests/test_protocol_spec.py
 
 ci-python: venv
 	@mkdir -p .scratch/coverage  # also --basetemp's parent (.scratch)
@@ -347,25 +384,28 @@ ci-swift-lint:
 
 ci-swift: ci-swift-lint
 	@if [ "$$(uname -s)" = Darwin ]; then \
-		swift build --package-path app && app/scripts/test.sh; \
+		app/scripts/test.sh; \
+	else echo "swift: macOS only, skipped on $$(uname -s)"; fi
+
+# A release build of every client this computer can build.
+ci-build:
+	$(CARGO) build --locked --release --manifest-path $(CLIENTS)
+	@if [ "$$(uname -s)" = Darwin ]; then swift build --package-path app -c release; \
 	else echo "swift: macOS only, skipped on $$(uname -s)"; fi
 
 # ---------------------------------------------------------------- security
-# Secrets anywhere in the git history (.gitleaksignore lists the reviewed false
-# positives). A repository with no commit yet has no history: its staged files
-# are scanned instead.
+# Secrets anywhere in the git history (.gitleaksignore would list a reviewed
+# false positive with its reason and the date of its next review; a real secret
+# is never accepted). A repository with no commit yet has no history: its staged
+# files are scanned instead.
 ci-secrets: git-repo tools-gitleaks
 	@if git rev-parse -q --verify HEAD >/dev/null; then \
-		$(TOOLS_BIN)/gitleaks detect --source . --no-banner --redact --verbose --exit-code 1; \
+		$(TOOLS_BIN)/gitleaks git --no-banner --redact --verbose --exit-code 1 .; \
 	else echo "no commit yet: scanning the staged files"; \
 		$(TOOLS_BIN)/gitleaks git --staged --no-banner --redact --verbose --exit-code 1 .; fi
 
-# The pre-commit hook: only what is about to be committed.
-hook-secrets: git-repo tools-gitleaks
-	@$(TOOLS_BIN)/gitleaks git --pre-commit --staged --no-banner --redact --verbose --exit-code 1 .
-
 # Known vulnerabilities: every exact Python pin (pyproject.toml, all platforms
-# and extras), the bundled brain's hashed locks (DMG, MSI, AppImage), the CI
+# and extras), the bundled brain's hashed locks (Mac, Windows, Linux), the CI
 # tools' lock; then RustSec advisories, licenses and sources (crates.io only)
 # with cargo-deny.
 #
@@ -373,7 +413,7 @@ hook-secrets: git-repo tools-gitleaks
 # CVE-2026-137940 (Pillow 13.0.0, no fixed release yet): dividing by -1 in
 # PIL.ImageMath can crash the process. Beypilot never uses ImageMath, and
 # tests/test_ci_gate.py fails if that changes. Delete the line with the first
-# Pillow release that fixes it.
+# Pillow release that fixes it. Next review: 2027-03-24.
 PIP_AUDIT_IGNORE := --ignore-vuln CVE-2026-137940
 PIP_AUDIT = $(TPY)/pip-audit --strict --progress-spinner off --disable-pip $(PIP_AUDIT_IGNORE)
 ci-deps: tools-python tools-cargo-deny
@@ -385,20 +425,25 @@ ci-deps: tools-python tools-cargo-deny
 	$(PIP_AUDIT) --require-hashes -r scripts/ci/requirements-tools.txt
 	PATH="$(TOOLCHAIN_BIN):$$PATH" $(TOOLS_BIN)/cargo-deny --manifest-path $(CLIENTS) --locked check
 
-# Vulnerabilities in the lock files and misconfigurations (settings in trivy.yaml:
-# HIGH and CRITICAL with a fix; .trivyignore lists accepted findings).
+# What has a newer release: Python, Rust crates, actions, tools. Only reported;
+# it fails when a source cannot be read (scripts/ci/outdated.py).
+ci-outdated:
+	@PATH="$(TOOLCHAIN_BIN):$$PATH" $(GATE_PY) scripts/ci/outdated.py
+
+# Vulnerabilities in the lock files and misconfigurations. trivy.yaml names the
+# folders it leaves out; .trivyignore would list an accepted finding with its
+# reason and the date of its next review.
 ci-trivy:
 	@command -v trivy >/dev/null 2>&1 || { echo "trivy is not installed: brew install trivy"; exit 1; }
-	trivy fs --config trivy.yaml --no-progress .
+	trivy fs --config trivy.yaml --scanners vuln,misconfig --severity HIGH,CRITICAL --exit-code 1 --no-progress .
 
-# Workflows: actionlint, zizmor, and our policy (release-only triggers: no
-# push to branches, pull_request, pull_request_target or schedule; actions
-# pinned by commit, read-only token by default, a timeout on every job, no
-# continue-on-error).
+# Workflows: actionlint, zizmor, and our policy (scripts/ci/gate.py workflows:
+# release-only triggers, pinned actions, fixed runners, least permissions, a
+# timeout on every job, no expressions inside scripts).
 ci-workflows: tools-python tools-actionlint
 	@sh scripts/ci/test_tools.sh
 	$(TOOLS_BIN)/actionlint .github/workflows/*.yml
-	$(TPY)/zizmor --no-progress --min-severity low .github
+	$(TPY)/zizmor --no-progress .github/workflows
 	$(TPY)/python scripts/ci/gate.py workflows
 
 ci-leaks: git-repo
@@ -409,19 +454,23 @@ ci-conflicts: git-repo
 	$(GATE_PY) scripts/ci/gate.py conflicts
 
 # ---------------------------------------------------------------- hooks, act, schedule
-# pre-commit: version, ruff, cargo fmt, gitleaks on the staged files, leak and
-# conflict scans, workflow lint. pre-push: make ci. Skip one hook once with
-# SKIP=<hook id> git push (ids in .pre-commit-config.yaml).
-hooks: git-repo
+# The pre-commit hook (.pre-commit-config.yaml): format and lint of the changed
+# files, secrets, workflows; seconds, no network. There is no pre-push hook, and
+# one that an earlier version installed is removed (pre-commit removes only its
+# own, never one of Git LFS).
+hooks: git-repo tools-python tools-gitleaks tools-actionlint
 	@command -v pre-commit >/dev/null 2>&1 || { echo "pre-commit is not installed: brew install pre-commit"; exit 1; }
-	pre-commit install --install-hooks
+	pre-commit install --hook-type pre-commit
+	@pre-commit uninstall --hook-type pre-push
 
-# The Release workflow's Linux jobs (version, appimage) in Docker with act, as
-# GitHub would run them on a manual run. The macOS and Windows jobs cannot run
-# in act: the DMG builds here (make dmg dmg-check), the MSI on a manual run of
-# the workflow (Actions, Release, Run workflow).
+# Try a changed Release workflow: its Linux jobs in Docker with act, as GitHub
+# would run them on a manual run, without secrets. act has no macOS, no Windows
+# and no OIDC login, so the other builds, sign and publish cannot run in it.
+# Containers on a Mac cannot reach act's artifact storage, so it gets a copy of
+# the workflow without the uploads.
 ACT_FLAGS ?= --container-architecture linux/amd64 -P ubuntu-24.04=catthehacker/ubuntu:act-24.04
-ACT_RELEASE = act workflow_dispatch -W .github/workflows/release.yml $(ACT_FLAGS)
+ACT_WORKFLOW := .scratch/act/release.yml
+ACT_RELEASE = act workflow_dispatch -W $(ACT_WORKFLOW) $(ACT_FLAGS)
 
 act-list:
 	act --list -W .github/workflows/release.yml $(ACT_FLAGS)
@@ -429,11 +478,13 @@ act-list:
 act-release:
 	@command -v act >/dev/null 2>&1 || { echo "act is not installed: brew install act"; exit 1; }
 	@docker info >/dev/null 2>&1 || { echo "Docker is not running: start it first"; exit 1; }
-	$(ACT_RELEASE) -j version
-	$(ACT_RELEASE) -j appimage
+	@mkdir -p $(dir $(ACT_WORKFLOW))
+	awk '/^      - /{skip = /upload-artifact@/} /^ ? ? ? ? ?[^ ]/{skip = 0} !skip' .github/workflows/release.yml > $(ACT_WORKFLOW)
+	$(ACT_RELEASE) -j prepare
+	$(ACT_RELEASE) -j build-linux --matrix arch:x86_64
 
-# A weekly make audit on this Mac (launchd, Mondays 09:00), in place of hosted
-# scheduled scans. Log: .scratch/audit/last.log; a notification when it fails.
+# Only on request: a weekly make audit on this Mac (launchd, Mondays 09:00).
+# Log: .scratch/audit/last.log; a notification when it fails.
 schedule-audit:
 	scripts/local/audit-schedule.sh install
 

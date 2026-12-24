@@ -1,10 +1,18 @@
 #!/bin/sh
-# Build dist/Beypilot.dmg: Beypilot.app with its brain inside, for a Mac with
-# no Command Line Tools, no Python and no clone (macOS 14+, Apple silicon), and
-# dist/Beypilot-<version>-macos-arm64.app.tar.gz, the same app for SoluxHub.
+# Build Beypilot.app with its brain inside, for a Mac with no Command Line
+# Tools, no Python and no clone (macOS 14+, Apple silicon), and pack this one
+# finished app twice:
+#
+#   dist/Beypilot-<version>-macos-aarch64.app.tar.gz   for SoluxHub
+#   dist/Beypilot-<version>-macos-aarch64.dmg          to install by hand
 #
 #   scripts/build_dmg.sh             build, sign, and notarize when credentials are set
 #   scripts/build_dmg.sh --check     then run scripts/check_dmg.sh on the result
+#   scripts/build_dmg.sh --stage     only build the unsigned app
+#   scripts/build_dmg.sh --finish    sign and pack the app of an earlier --stage
+#
+# The Release workflow runs the last two, so that everything is compiled before
+# the signing certificate is there.
 #
 # The build machine needs what `make app` needs (Command Line Tools with
 # Swift 6, Python 3.13+ to run the helper) plus network for the pinned runtime
@@ -15,19 +23,23 @@
 #   BEYPILOT_NOTARY_PROFILE   notarytool keychain profile (xcrun notarytool store-credentials NAME)
 #   BEYPILOT_NOTARY_KEYCHAIN  the keychain with that profile, when it is not the login keychain
 #
-# Without BEYPILOT_SIGN_ID the app and DMG are ad-hoc signed and notarization is
-# skipped (said clearly at the end). Output: the two files above and
-# dist/SHA256SUMS. Intermediate files: build/dmg/ (BEYPILOT_DMG_WORK to move it).
+# Without BEYPILOT_SIGN_ID the app is ad-hoc signed and notarization is skipped
+# (said clearly at the end). Intermediate files: build/dmg/ (BEYPILOT_DMG_WORK to
+# move it). BEYPILOT_PIP_CACHE keeps the downloaded wheels between builds; every
+# wheel is checked against its hash either way.
 set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="${BEYPILOT_DMG_WORK:-$ROOT/build/dmg}"
 DIST="${BEYPILOT_DMG_DIST:-$ROOT/dist}"
-DMG="$DIST/Beypilot.dmg"
 CHECK=0
+STAGE_APP=1
+FINISH=1
 for arg in "$@"; do
   case "$arg" in
     --check) CHECK=1 ;;
-    -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
+    --stage) FINISH=0 ;;
+    --finish) STAGE_APP=0 ;;
+    -h|--help) sed -n '2,33p' "$0"; exit 0 ;;
     *) echo "unknown option: $arg (see --help)"; exit 2 ;;
   esac
 done
@@ -53,33 +65,43 @@ pick_python() {
 HOST_PY="$(pick_python)" || fail "the build helper needs Python 3.13+ on the build machine (make brain-only, or brew install python)"
 HELPER="$ROOT/scripts/dmg_brain.py"
 
+VERSION="$("$HOST_PY" "$ROOT/scripts/version.py" show)"
+PACKAGE="$DIST/Beypilot-$VERSION-macos-aarch64.app.tar.gz"
+DMG="$DIST/Beypilot-$VERSION-macos-aarch64.dmg"
+
+STAGE="$WORK/stage"
+APP="$STAGE/Beypilot.app"
+mkdir -p "$WORK" "$DIST"
+
+# ---------------------------------------------------------------- app and brain
+if [ "$STAGE_APP" = 1 ]; then
+  step "Beypilot.app (release build)"
+  # Never a local identity in a DMG for other Macs: ad hoc, or BEYPILOT_SIGN_ID.
+  BEYPILOT_CONFIG=release BEYPILOT_SIGNING=adhoc BEYPILOT_LOCAL_SIGN=0 "$ROOT/app/scripts/bundle.sh"
+  rm -rf "$STAGE"
+  mkdir -p "$STAGE"
+  ditto "$ROOT/app/build/Beypilot.app" "$APP"
+  # Debug symbols carry this machine's build paths (object files, home folder):
+  # strip them before signing. check_dmg.sh greps the result for the build root.
+  strip -S "$APP/Contents/MacOS/Beypilot"
+
+  step "Bundled brain (pinned runtime and dependencies)"
+  "$HOST_PY" "$HELPER" stage --app "$APP" --cache "$WORK/cache"
+fi
+if [ "$FINISH" = 0 ]; then
+  step "Staged, not signed: $APP"
+  exit 0
+fi
+[ -d "$APP" ] || fail "no staged app at $APP (run scripts/build_dmg.sh --stage)"
+
+# ---------------------------------------------------------------- signature
 MODE="$("$HOST_PY" "$HELPER" plan --field mode)"
 IDENTITY="$("$HOST_PY" "$HELPER" plan --field identity)"
 WHY="$("$HOST_PY" "$HELPER" plan --field why)"
 step "Release plan: $MODE ($WHY)"
-VERSION="$("$HOST_PY" "$ROOT/scripts/version.py" show)"
-PACKAGE="Beypilot-$VERSION-macos-arm64.app.tar.gz"
-
-# ---------------------------------------------------------------- app
-step "Beypilot.app (release build)"
-# Never a local identity in a DMG for other Macs: ad hoc, or BEYPILOT_SIGN_ID.
-BEYPILOT_CONFIG=release BEYPILOT_SIGNING=adhoc BEYPILOT_LOCAL_SIGN=0 "$ROOT/app/scripts/bundle.sh"
-mkdir -p "$WORK" "$DIST"
-STAGE="$WORK/stage"
-rm -rf "$STAGE"
-mkdir -p "$STAGE"
-ditto "$ROOT/app/build/Beypilot.app" "$STAGE/Beypilot.app"
-APP="$STAGE/Beypilot.app"
-# Debug symbols carry this machine's build paths (object files, home folder):
-# strip them before signing. check_dmg.sh greps the result for the build root.
-strip -S "$APP/Contents/MacOS/Beypilot"
-
-# ---------------------------------------------------------------- brain
-step "Bundled brain (pinned runtime and dependencies)"
-"$HOST_PY" "$HELPER" stage --app "$APP" --cache "$WORK/cache"
 
 step "Signature"
-"$HOST_PY" "$HELPER" sign --app "$APP" --identity "$IDENTITY" --work "$WORK"
+"$HOST_PY" "$HELPER" sign --app "$APP" --identity "$IDENTITY"
 
 # Every build, not only with --check: a DMG never ships with this machine's paths.
 step "Leak check"
@@ -92,7 +114,7 @@ notarize() (  # file
 '
   set -f
   # shellcheck disable=SC2086
-  xcrun notarytool submit "$1" $NOTARY_ARGS --wait --timeout 30m
+  "$ROOT/scripts/release/notarize.sh" "$1" $NOTARY_ARGS
 )
 
 if [ "$MODE" = notarize ]; then
@@ -109,14 +131,14 @@ fi
 # ---------------------------------------------------------------- package
 # The finished app, alone at the top of the archive. Without COPYFILE_DISABLE
 # macOS may add hidden ._ files, which SoluxHub refuses.
-step "$PACKAGE"
-rm -f "$DIST"/Beypilot-*-macos-arm64.app.tar.gz
-COPYFILE_DISABLE=1 tar -czf "$DIST/$PACKAGE" -C "$STAGE" Beypilot.app
+step "$(basename "$PACKAGE")"
+rm -f "$DIST"/Beypilot-*-macos-*
+COPYFILE_DISABLE=1 tar -czf "$PACKAGE" -C "$STAGE" Beypilot.app
 
 # ---------------------------------------------------------------- dmg
-step "Beypilot.dmg"
+step "$(basename "$DMG")"
 ROOTDIR="$WORK/dmgroot"
-rm -rf "$ROOTDIR" "$DMG"
+rm -rf "$ROOTDIR"
 mkdir -p "$ROOTDIR"
 ditto "$APP" "$ROOTDIR/Beypilot.app"
 ln -s /Applications "$ROOTDIR/Applications"
@@ -133,13 +155,12 @@ if [ "$MODE" = notarize ]; then
   spctl --assess --type open --context context:primary-signature --verbose "$DMG"
 fi
 hdiutil verify -quiet "$DMG"
-( cd "$DIST" && shasum -a 256 Beypilot.dmg "$PACKAGE" > SHA256SUMS )
 
 # ---------------------------------------------------------------- done
 END=$(date +%s)
 SIZE=$(du -h "$DMG" | cut -f1 | tr -d ' ')
 step "Built $DMG ($SIZE) in $((END - START)) s"
-cat "$DIST/SHA256SUMS"
+shasum -a 256 "$PACKAGE" "$DMG"
 case "$MODE" in
   notarize) echo "    Developer ID signed, notarized and stapled (app and DMG)." ;;
   signed)
