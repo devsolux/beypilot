@@ -269,13 +269,14 @@ def test_the_return_that_lands_just_after_the_prompt_closes_is_absorbed(keycode,
 
 @pytest.mark.parametrize("keycode", [None, 0, 16, 53])
 def test_any_other_key_just_after_the_prompt_closes_is_a_takeover(keycode):
-    # Only a late Return or Enter is the answer once the prompt has closed.
+    # Only a late Return or Enter is the answer once the prompt has closed. The
+    # key carries the time it was pressed, well inside the grace, so a busy
+    # computer does not decide this test.
     holder = {}
     brain, gate, sink, _ = build(risk=4, confirm=answer_with(holder))
     holder["brain"] = brain
     dispatch(brain, "click 10 10")
-    assert time.monotonic() - brain._answered_t < ANSWER_GRACE_S
-    brain.interrupt("user key_down", keycode)
+    brain.interrupt("user key_down", keycode, at=brain._answered_t + ANSWER_GRACE_S / 2)
     assert brain.interrupted.is_set() and brain.takeovers == 1
 
 
