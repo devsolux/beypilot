@@ -27,12 +27,13 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 from collections.abc import Callable, Iterable
+from typing import Any, Final
 
 import httpx
 
 from ..language import pick
 
-RATE = 16_000
+RATE: Final = 16_000
 THREADS = 4  # more is slower for Parakeet on the machines measured
 CHUNK = 1 << 20
 
@@ -340,7 +341,7 @@ class Model:
         opts.intra_op_num_threads = min(THREADS, os.cpu_count() or 1)
         opts.log_severity_level = 3
         self.np, self.spec = np, spec
-        self.options = {"language": language(m.languages)} if m.languages else {}
+        self.options: dict[str, Any] = {"language": language(m.languages)} if m.languages else {}
         self.asr = onnx_asr.load_model(
             m.kind, str(model_dir(spec)), quantization=m.variant, sess_options=opts, providers=["CPUExecutionProvider"]
         )
@@ -354,7 +355,9 @@ class Model:
         if len(wave) < RATE // 10:
             return ""
         # The loaded model is shared. Override its default only for this utterance.
-        options = {"language": language_hint} if language_hint in MODELS[self.spec].languages else self.options
+        options: dict[str, Any] = (
+            {"language": language_hint} if language_hint in MODELS[self.spec].languages else self.options
+        )
         return str(self.asr.recognize(wave, sample_rate=RATE, **options)).strip()
 
 
