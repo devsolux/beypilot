@@ -9,7 +9,7 @@ import SwiftUI
 // utility around it (popover, onboarding, settings, history).
 //
 //   Beypilot.app                      normal launch
-//   BeypilotApp --shot popover|onboarding|settings|history [--theme light|dark] [--language ID] [--frame-file PATH]
+//   BeypilotApp --shot popover|onboarding|settings|history [--theme light|dark] [--language ID] [--frame-file PATH] [--png PATH]
 //                                     render one window with sample data for screenshots
 //                                     (no brain connection, no microphone, no prompts)
 //   Beypilot --self-test DIR          onboarding to the Demo model and a dry run with the

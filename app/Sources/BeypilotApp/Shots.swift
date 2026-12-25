@@ -5,6 +5,7 @@ import SwiftUI
 
 /// `BeypilotApp --shot NAME`: render one window with sample data so the
 /// design can be checked against the mock. No brain, no microphone, no prompts.
+/// With `--png PATH` the window draws itself into that file.
 enum Shots {
     static var keep: [AnyObject] = []
     static let suite = "com.devsolux.beypilot.shots"
@@ -46,6 +47,7 @@ enum Shots {
                 state.keyIsSaved = { _ in false }
             }
             let host = NSHostingView(rootView: PopoverView(state: state)
+                .environment(\.controlActiveState, .key)  // as when it is open: buttons in their colour
                 .background(P.surface)
                 .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.popover))
                 .overlay(RoundedRectangle(cornerRadius: Theme.Radius.popover).stroke(P.hairline, lineWidth: 0.5)))
@@ -58,9 +60,17 @@ enum Shots {
             // onboarding (agent), onboarding-share, -permissions, -voice, -practice (old names still work)
             let step = OnboardingRender.step(named: String(name.dropFirst("onboarding".count).drop { $0 == "-" }))
             w = AppWindows.make("onboarding", state: state)
-            w.contentViewController = NSHostingController(rootView: OnboardingView(state: state, flow: .walked(to: step)))
+            let page = NSHostingController(rootView: OnboardingView(state: state, flow: .walked(to: step)))
+            page.safeAreaRegions = []  // as AppWindows.make
+            w.contentViewController = page
             w.titlebarAppearsTransparent = true
             w.titleVisibility = .hidden
+        case _ where name.hasPrefix("settings-"):  // settings-voice, settings-models and so on
+            state.settingsPane = SettingsView.Pane(rawValue: String(name.dropFirst("settings-".count))) ?? .general
+            w = AppWindows.make("settings", state: state)
+        case "history-empty":
+            state.tasks = []
+            w = AppWindows.make("history", state: state)
         default:
             w = AppWindows.make(name, state: state)
         }
@@ -79,8 +89,29 @@ enum Shots {
             }
             print("window \(w.windowNumber) \(s)")
         }
+        if let i = argv.firstIndex(of: "--png"), i + 1 < argv.count {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { exit(draw(w, to: argv[i + 1]) ? 0 : 1) }
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { exit(0) }
         app.run()
+    }
+
+    /// `--png PATH`: the window draws itself into a file, so a shot needs no
+    /// Screen Recording permission. Blur and glass come from the window server
+    /// and are missing here: they show as the plain window colour.
+    static func draw(_ w: NSWindow, to path: String) -> Bool {
+        guard let view = w.contentView?.superview ?? w.contentView,
+              let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return false }
+        view.effectiveAppearance.performAsCurrentDrawingAppearance {
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+            NSColor.windowBackgroundColor.setFill()
+            view.bounds.fill()
+            NSGraphicsContext.restoreGraphicsState()
+        }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        guard let png = rep.representation(using: .png, properties: [:]) else { return false }
+        return (try? png.write(to: URL(fileURLWithPath: path))) != nil
     }
 
     /// Sample tasks shaped like the design mock. Never saved to disk.
