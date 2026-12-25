@@ -24,8 +24,8 @@ dependencies = [
   # OpenTelemetry SDK configured (Beypilot never configures one) it records
   # nothing and adds nothing to outbound requests. httpx2, httpcore2 and
   # truststore are the SDK's HTTP stack; the providers keep using httpx.
-  "mcp==2.4.0",
-  "mcp-types==2.4.0",
+  "mcp==2.4.1",
+  "mcp-types==2.4.1",
   # mcp's Windows-only dependency; pinned so the Windows hash lock
   # (scripts/brain-lock-windows.txt) holds every wheel it installs.
   "pywin32==312; sys_platform == 'win32'",
@@ -35,8 +35,8 @@ dependencies = [
   "pycparser==3.12",
   "click==8.5.1",
   "cryptography==51.0.1",
-  "httpcore2==2.18.1",
-  "httpx2==2.18.1",
+  "httpcore2==2.18.2",
+  "httpx2==2.18.2",
   "jsonschema==4.26.0",
   "jsonschema-specifications==2025.9.1",
   "opentelemetry-api==1.46.2",
@@ -45,7 +45,7 @@ dependencies = [
   "pyjwt==2.15.1",
   "python-multipart==0.0.37",
   "referencing==0.37.0",
-  "rpds-py==2026.9.1",
+  "rpds-py==2026.12.2",
   "sse-starlette==4.0.1",
   "starlette==1.11.2",
   "truststore==0.10.5",
