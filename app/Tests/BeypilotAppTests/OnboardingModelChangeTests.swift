@@ -2,6 +2,7 @@ import Foundation
 import BeypilotCore
 import Testing
 @testable import BeypilotApp
+import BeypilotTestSupport
 
 /// Regression: during Run onboarding again, picking Fully local or Demo
 /// changed the setting but not the running brain, so frames kept going to the

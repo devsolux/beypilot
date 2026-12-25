@@ -109,7 +109,8 @@ extension AppState {
         if case .waiting = chatgptSigningIn { return }
         guard let launch = findCodex() else {
             chatgptSignIn = .missing
-            chatgptSigningIn = .failed("The Codex CLI is not installed. Install it (github.com/openai/codex), then sign in here.")
+            chatgptSigningIn = .failed(Message("The Codex CLI is not installed. Install it ({url}), then sign in here.",
+                                                ["url": .code("github.com/openai/codex")]))
             return
         }
         chatgptSigningIn = .waiting(page: nil)
@@ -142,7 +143,7 @@ extension AppState {
             // hang: stop waiting for it now and ignore its late answer.
             abandoned = true
             self?.cancelChatGPTSignIn = nil
-            self?.chatgptSigningIn = .failed("Sign-in cancelled.")
+            self?.chatgptSigningIn = .failed(Message("Sign-in cancelled."))
         }
     }
 
@@ -288,17 +289,17 @@ struct ChatGPTPlanRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Toggle(isOn: Binding(get: { state.useChatGPTPlan }, set: { state.setUseChatGPTPlan($0) })) {
-                Text("Use my ChatGPT plan")
+                Text(L("Use my ChatGPT plan"))
             }
             .disabled(!state.useChatGPTPlan && !state.chatgptSignIn.usable)
-            .accessibilityHint(ChatGPTPlan.explainer)
+            .accessibilityHint(ChatGPTPlan.explainer.text)
             Text(ChatGPTPlan.explainer).font(T.callout).foregroundStyle(P.ink2)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 6) {
                 Image(systemName: state.chatgptSignIn.usable ? "checkmark.circle.fill" : "info.circle")
                     .foregroundStyle(state.chatgptSignIn.usable ? P.landed : P.ink3).font(.system(size: 11))
                 Text(state.chatgptSignIn.summary).font(T.caption).foregroundStyle(P.ink3)
-                Button("Check again") { state.checkChatGPTPlan() }.buttonStyle(LinkButton())
+                Button(L("Check again")) { state.checkChatGPTPlan() }.buttonStyle(LinkButton())
             }
             ChatGPTSignInControls(state: state)
         }
@@ -318,11 +319,11 @@ struct ChatGPTSignInControls: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text("Finish signing in on the page Codex opened in your browser.").font(T.callout).foregroundStyle(P.ink2)
-                    Button("Cancel") { state.cancelChatGPTSignIn?() }.buttonStyle(LinkButton())
+                    Text(L("Finish signing in on the page Codex opened in your browser.")).font(T.callout).foregroundStyle(P.ink2)
+                    Button(L("Cancel")) { state.cancelChatGPTSignIn?() }.buttonStyle(LinkButton())
                 }
                 if let page {
-                    Button("No page opened? Open the sign-in page") { NSWorkspace.shared.open(page) }
+                    Button(L("No page opened? Open the sign-in page")) { NSWorkspace.shared.open(page) }
                         .buttonStyle(LinkButton())
                         .help(page.absoluteString)
                 }
@@ -331,14 +332,15 @@ struct ChatGPTSignInControls: View {
             HStack(spacing: 8) {
                 Text(why).font(T.callout).foregroundStyle(P.cutaway).fixedSize(horizontal: false, vertical: true)
                 if state.chatgptSignIn != .missing {
-                    Button("Try again") { state.signInToChatGPT() }.buttonStyle(LinkButton())
+                    Button(L("Try again")) { state.signInToChatGPT() }.buttonStyle(LinkButton())
                 }
             }
         case .idle:
             if state.chatgptSignIn.canSignIn {
-                Button("Sign in with ChatGPT") { state.signInToChatGPT() }
+                Button(L("Sign in with ChatGPT")) { state.signInToChatGPT() }
                     .buttonStyle(SecondaryButton())
-                    .help("Runs codex login for you, then switches Beypilot to your ChatGPT plan. Codex opens its sign-in page and keeps its own sign-in; Beypilot never sees it.")
+                    .help(L("Runs {command} for you, then switches Beypilot to your ChatGPT plan. Codex opens its sign-in page and keeps its own sign-in; Beypilot never sees it.",
+                            ["command": .code("codex login")]))
             }
         }
     }

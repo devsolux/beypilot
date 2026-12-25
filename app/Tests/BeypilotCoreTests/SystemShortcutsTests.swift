@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import BeypilotCore
+import BeypilotTestSupport
 
 /// A UserDefaults that keeps everything in a dictionary. Every accessor the
 /// code under test uses is overridden, so no preferences file is touched.

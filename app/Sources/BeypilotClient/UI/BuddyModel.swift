@@ -27,9 +27,16 @@ public final class BuddyModel: ObservableObject {
 
     public struct Bubble: Equatable {
         public enum Style: Equatable { case transcript, say }
-        public var text: String
+        public var message: Message
         public var style: Style
         public var start: Double
+        public var text: String { message.text }
+
+        public init(_ message: Message, style: Style, start: Double) {
+            self.message = message
+            self.style = style
+            self.start = start
+        }
         /// Characters visible at `time` (type-on 22 ms per char, capped 0.9 s).
         public func visible(at time: Double) -> Int {
             guard style == .say else { return text.count }
@@ -91,7 +98,7 @@ public final class BuddyModel: ObservableObject {
     public static let guideInkSeconds = 6.0
 
     @Published public var state: BuddyState = .idle
-    @Published public var labelText: String = ""
+    @Published public private(set) var label = Message(verbatim: "")
     @Published public private(set) var pose = Pose()
     @Published public var bubble: Bubble?
     @Published public var confirm: Confirm?
@@ -127,18 +134,27 @@ public final class BuddyModel: ObservableObject {
 
     // MARK: - Commands from the session
 
-    public func setLabel(_ label: String, detail: String? = nil) {
-        let s = BuddyState(label: label)
-        set(state: s, text: s == .working ? String((detail ?? label).prefix(28)) : (s == .idle ? "" : label))
+    /// The pill's words in the language shown: 40 characters at most, never
+    /// cut mid-word; what it is working on, 28.
+    public var labelText: String {
+        state == .working ? String(label.text.prefix(28)) : CompanionNotice.fit(label.text)
     }
 
-    public func set(state s: BuddyState, text: String? = nil) {
+    /// `label` is the brain's word (`AgentLabel`), English on the wire.
+    public func setLabel(_ label: String, detail: String? = nil) {
+        let s = BuddyState(label: label)
+        set(state: s, text: s == .working ? detail.map { Message(english: $0) } : nil)
+    }
+
+    public func set(state s: BuddyState, text: Message? = nil) {
         let changed = s != state
         state = s
-        labelText = text ?? s.word
+        label = text ?? s.word
         if changed {
             lastStateChange = Self.now
-            Announcer.shared.announce("Beypilot is \(labelText.isEmpty ? "idle" : labelText)")
+            let words = labelText
+            Announcer.shared.announce(words.isEmpty ? L("Beypilot is idle")
+                : L("Beypilot is {state}", ["state": .text(words)]))
         }
         errorStart = s == .error ? Self.now : nil
         if s == .done { burstStart = Self.now }
@@ -152,11 +168,15 @@ public final class BuddyModel: ObservableObject {
         }
     }
 
-    /// A few plain words on the pill: 40 characters at most, never cut mid-word.
-    public func showError(_ text: String) { set(state: .error, text: CompanionNotice.fit(text)) }
+    /// A few plain words on the pill (`labelText` keeps them short).
+    public func showError(_ message: Message) { set(state: .error, text: message) }
 
-    public func say(_ text: String) { bubble = Bubble(text: text, style: .say, start: Self.now) }
-    public func transcript(_ text: String) { bubble = Bubble(text: text, style: .transcript, start: Self.now) }
+    /// The model's own words.
+    public func say(_ text: String) { say(Message(verbatim: text)) }
+    public func say(_ message: Message) { bubble = Bubble(message, style: .say, start: Self.now) }
+    public func transcript(_ text: String) {
+        bubble = Bubble(Message(verbatim: text), style: .transcript, start: Self.now)
+    }
 
     /// Who answered the confirmation pill; logged with every approval.
     public enum ConfirmSource: String, Sendable {
@@ -191,8 +211,14 @@ public final class BuddyModel: ObservableObject {
 
     public func requestConfirm(id: String, summary: String, countdown: Double) {
         confirm = Confirm(id: id, summary: summary, total: max(1, countdown), start: clock())
-        set(state: .waiting, text: "Waiting for you")
-        Announcer.shared.announce("Beypilot wants to \(summary.lowercased()) in \(Int(countdown)) seconds", high: true)
+        set(state: .waiting)
+        Announcer.shared.announce(Self.confirmWords(summary, seconds: Int(countdown)), high: true)
+    }
+
+    /// The confirmation for VoiceOver. The line itself stays as the brain
+    /// wrote it: it is what will run.
+    static func confirmWords(_ summary: String, seconds: Int) -> String {
+        L("Beypilot wants to {action} in {n} seconds", ["action": .text(summary.lowercased()), "n": .int(seconds)])
     }
 
     /// A "no" always counts. A "yes" counts only from the user: never in the
@@ -384,7 +410,7 @@ public final class BuddyModel: ObservableObject {
         } else {
             p.shake = 0
         }
-        if let r = stateReset, t > r { stateReset = nil; set(state: .idle, text: "") }
+        if let r = stateReset, t > r { stateReset = nil; set(state: .idle) }
         if let b = bubble, b.expired(at: t) { bubble = nil }
         if let c = confirm, c.remaining(at: t) <= 0 { answerConfirm(false) }  // time-out means no
         if ink.contains(where: { $0.until < t }) { ink.removeAll { $0.until < t } }

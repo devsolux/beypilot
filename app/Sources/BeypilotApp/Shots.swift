@@ -19,6 +19,12 @@ enum Shots {
         HistoryStore.enabled = false
     }
 
+    /// `--language de`; English without it, so a shot does not depend on this Mac.
+    static func language(_ argv: [String]) -> UILanguage {
+        guard let i = argv.firstIndex(of: "--language"), i + 1 < argv.count else { return .en }
+        return UILanguage(rawValue: argv[i + 1]) ?? .en
+    }
+
     static func run(name: String, argv: [String]) {
         isolateSettings()
         let app = NSApplication.shared
@@ -27,6 +33,7 @@ enum Shots {
             app.appearance = NSAppearance(named: argv[i + 1] == "dark" ? .darkAqua : .aqua)
         }
         let state = sample()
+        state.setLanguage(.fixed(language(argv)))
         let w: NSWindow
         switch name {
         case "popover", "popover-demo":

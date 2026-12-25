@@ -156,17 +156,17 @@ public struct LocalSpeechModel: Equatable, Sendable, Identifiable {
     public let id: String  // the brain's --stt spec
     public let name: String
     public let size: String
-    public let note: String
+    public let note: Message
 
     public static let all: [LocalSpeechModel] = [
         .init(id: "parakeet:v3", name: "Parakeet v3", size: "670 MB",
-              note: "Recommended. Accurate and quick, 25 European languages."),
+              note: Message("Recommended. Accurate and quick, 25 European languages.")),
         .init(id: "canary:180m-flash", name: "Canary 180M Flash", size: "580 MB",
-              note: "Fastest, but misses more words. German, English, French or Spanish: the Voice language, else your Mac's, else English."),
+              note: Message("Fastest, but misses more words. German, English, French or Spanish: the Voice language, else your Mac's, else English.")),
         .init(id: "whisper:small", name: "Whisper Small", size: "250 MB",
-              note: "Smallest, 99 languages. About 2 s a sentence on an Intel Mac; weak on single words."),
+              note: Message("Smallest, 99 languages. About 2 s a sentence on an Intel Mac; weak on single words.")),
         .init(id: "whisper:turbo", name: "Whisper Turbo", size: "1.1 GB",
-              note: "Accurate, 99 languages. Slow without a recent Mac: about 10 s a sentence on Intel. Uses up to 4 GB of memory."),
+              note: Message("Accurate, 99 languages. Slow without a recent Mac: about 10 s a sentence on Intel. Uses up to 4 GB of memory.")),
     ]
 
     /// The saved choice, or nil (cloud) when it names no model here.
@@ -184,7 +184,7 @@ public struct LocalSpeechModel: Equatable, Sendable, Identifiable {
 public enum SpeechModelState: Equatable, Sendable {
     case checking, unavailable, missing, ready
     case downloading(Double)
-    case failed(String)
+    case failed(Message)
 
     public init?(line: String) {
         let parts = line.split(separator: " ", maxSplits: 1).map(String.init)
@@ -195,7 +195,7 @@ public enum SpeechModelState: Equatable, Sendable {
         case "progress":
             guard parts.count == 2, let p = Double(parts[1]) else { return nil }
             self = .downloading(min(1, max(0, p)))
-        case "error": self = .failed(parts.count == 2 ? parts[1] : "The speech model could not be installed.")
+        case "error": self = .failed(parts.count == 2 ? Message(english: parts[1]) : Message("The speech model could not be installed."))
         default: return nil
         }
     }
@@ -203,12 +203,12 @@ public enum SpeechModelState: Equatable, Sendable {
     /// Why `beypilot speech-model remove` failed, or nil when it removed the
     /// model (exit status 0). The tool prints `error <reason>` and exits 1
     /// when files stay behind; without such a line the reason is a general one.
-    public static func removalError(succeeded: Bool, output: [String]) -> String? {
+    public static func removalError(succeeded: Bool, output: [String]) -> Message? {
         if succeeded { return nil }
         for line in output.reversed() where line.hasPrefix("error ") {
             if case .failed(let why)? = SpeechModelState(line: line), !why.isEmpty { return why }
         }
-        return "The speech model could not be removed."
+        return Message("The speech model could not be removed.")
     }
 }
 

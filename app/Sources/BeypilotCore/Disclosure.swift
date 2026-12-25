@@ -77,7 +77,7 @@ public enum Disclosure {
     /// `baseURL`: a self-hosted vendor's address as the brain reads it.
     public static func recipient(spec: String?, baseURL: (String) -> String? = { _ in nil }) -> String? {
         guard let raw = spec?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
-        if raw == unknownSpec { return "an unknown service" }
+        if raw == unknownSpec { return unknownRecipient }
         let parts = raw.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
         let vendor = parts[0].trimmingCharacters(in: .whitespaces).lowercased()
         let rest = parts.count > 1 ? parts[1].trimmingCharacters(in: .whitespaces) : ""
@@ -212,35 +212,45 @@ public enum Disclosure {
         return configValue(section: "base_urls", key: vendor, configText: configText)
     }
 
-    /// "OpenAI", "OpenAI and Google", "OpenRouter, Google and OpenAI".
-    public static func list(_ names: [String]) -> String {
-        switch names.count {
-        case 0: return ""
-        case 1: return names[0]
-        default: return names.dropLast().joined(separator: ", ") + " and " + names[names.count - 1]
+    /// "OpenAI", "OpenAI and Google", "OpenRouter, Google and OpenAI", in the
+    /// language shown. The names themselves (`recipients`) stay as they are:
+    /// the stored consent is compared with them.
+    public static func list(_ names: [String]) -> Message.Value { .list(names.map(shown)) }
+
+    /// One of `recipients` as people read it. A company's name is the same in
+    /// every language; "the Ollama server at gpu-box.lan" is translated.
+    public static func shown(_ name: String) -> Message.Value {
+        if name == unknownRecipient { return .message(Message("an unknown service")) }
+        if let m = name.wholeMatch(of: #/the (.+?) server at (.+)/#) {
+            return .message(Message("the {name} server at {address}", ["name": .text(String(m.1)), "address": .code(String(m.2))]))
         }
+        if let m = name.wholeMatch(of: #/(.+?) \((.+) model\)/#) {
+            return .message(Message("{company} ({maker} model)", ["company": .text(String(m.1)), "maker": .text(String(m.2))]))
+        }
+        return .text(name)
     }
+
+    static let unknownRecipient = "an unknown service"
 
     /// The first-run screen, shown once before any frame is sent. With
     /// `voiceLocal`, speech becomes text on this Mac and the voice is not sent.
     /// With memory on (the default) it also says what memory sends.
-    public static func firstRun(recipients: [String], voiceLocal: Bool = false, memoryOn: Bool = false) -> String {
+    public static func firstRun(recipients: [String], voiceLocal: Bool = false, memoryOn: Bool = false) -> Message {
         guard !recipients.isEmpty else {
-            let base = "Beypilot reads your screen, your voice and the text of the app you are using on this Mac only, while it is running."
-            return memoryOn ? base + " " + memoryLocal : base
+            let base = Message("Beypilot reads your screen, your voice and the text of the app you are using on this Mac only, while it is running.")
+            return memoryOn ? .sentences([base, memoryLocal]) : base
         }
+        let to: [String: Message.Value] = ["recipients": list(recipients)]
         let base = voiceLocal
-            ? "Beypilot sends your screen and the text of the app you are using to \(list(recipients)), while it is running. Your voice stays on this Mac."
-            : "Beypilot sends your screen, your voice and the text of the app you are using to \(list(recipients)), while it is running."
-        return memoryOn ? base + " " + memorySent : base
+            ? Message("Beypilot sends your screen and the text of the app you are using to {recipients}, while it is running. Your voice stays on this Mac.", to)
+            : Message("Beypilot sends your screen, your voice and the text of the app you are using to {recipients}, while it is running.", to)
+        return memoryOn ? .sentences([base, memorySent]) : base
     }
-
-    static let voiceStays = "; your voice stays on this Mac"
 
     /// Push to talk's last speech path (BeypilotClient/OnDeviceSpeech.swift),
     /// shown under the first-run text: it sends nothing, so it adds no company.
-    public static let onDeviceSpeech =
-        "If your speech setting cannot turn a push to talk into text, Apple's speech recognition does it on this Mac. Nothing is sent for that."
+    public static let onDeviceSpeech = Message(
+        "If your speech setting cannot turn a push to talk into text, Apple's speech recognition does it on this Mac. Nothing is sent for that.")
 
     /// Who receives per-app notes: the planner only (they go into its prompt),
     /// named as in `recipients`; for the Local model, its server when that is
@@ -251,17 +261,21 @@ public enum Disclosure {
     }
 
     /// Per-app notes (Settings > Privacy), in "What leaves your Mac" and the notes section.
-    public static func appNotesLine(recipient: String?) -> String {
+    public static func appNotesLine(recipient: String?) -> Message {
         guard let recipient else {
-            return "Notes for one app stay on this Mac: the model you picked runs here."
+            return Message("Notes for one app stay on this Mac: the model you picked runs here.")
         }
-        return "Notes for one app go to \(recipient) with requests while that app is the one Beypilot works in or the one in front."
+        return Message("Notes for one app go to {recipient} with requests while that app is the one Beypilot works in or the one in front.",
+                       ["recipient": shown(recipient)])
     }
 
     /// Memory (Settings > Privacy), when the model is remote.
-    public static let memorySent = "Memory is on: your requests also carry a short list of your recent tasks and stated preferences, kept only on this Mac in ~/.beypilot."
+    public static let memorySent = Message(
+        "Memory is on: your requests also carry a short list of your recent tasks and stated preferences, kept only on this Mac in {folder}.",
+        ["folder": .code("~/.beypilot")])
     /// Memory with a model on this Mac: nothing leaves it.
-    public static let memoryLocal = "Memory is on: your recent tasks and stated preferences stay on this Mac in ~/.beypilot."
+    public static let memoryLocal = Message(
+        "Memory is on: your recent tasks and stated preferences stay on this Mac in {folder}.", ["folder": .code("~/.beypilot")])
 
     /// The first-run screen for the current setup. The Live model's company
     /// is named only while Live is on: with Live off nothing goes to it, so
@@ -269,7 +283,7 @@ public enum Disclosure {
     /// Turning Live on later asks again with it named (`Consent`).
     public static func firstRun(provider: String, model: String?, liveProvider: String, liveOn: Bool,
                                 openAIKey: Bool, localBaseURL: String? = nil, voiceLocal: Bool = false,
-                                memoryOn: Bool = false, decider: String? = nil) -> String {
+                                memoryOn: Bool = false, decider: String? = nil) -> Message {
         firstRun(recipients: recipients(provider: provider, model: model, liveProvider: liveOn ? liveProvider : nil,
                                         openAIKey: openAIKey, localBaseURL: localBaseURL, voiceLocal: voiceLocal,
                                         decider: decider),
@@ -311,44 +325,53 @@ public enum Disclosure {
     }
 
     /// The extra line when the disclosure is shown again: who is new.
-    public static func newRecipientsLine(_ new: [String]) -> String? {
-        new.isEmpty ? nil : "New since you last agreed: \(list(new))."
+    public static func newRecipientsLine(_ new: [String]) -> Message? {
+        new.isEmpty ? nil : Message("New since you last agreed: {recipients}.", ["recipients": list(new)])
     }
 
     /// The line under it, next to the Private mode link.
-    public static let privateModeHint = "Private mode sends only the windows of one app you pick."
+    public static let privateModeHint = Message("Private mode sends only the windows of one app you pick.")
 
     /// The menu-bar line. While Beypilot works on something (a task, push to
     /// talk, Live): "Screen → OpenAI", "Safari → OpenAI, Google". While idle
     /// frames stay with the brain on this Mac until you ask: "Shared with
     /// OpenAI when you ask".
-    public static func menuBarTitle(capture: CaptureMode, targetApp: String?, recipients: [String], active: Bool = true) -> String {
+    public static func menuBarTitle(capture: CaptureMode, targetApp: String?, recipients: [String], active: Bool = true) -> Message {
         let app = targetApp.flatMap { $0.isEmpty ? nil : $0 }
-        if capture == .app && app == nil { return "Private: no app picked" }
-        if recipients.isEmpty { return "Stays on this Mac" }
-        guard active else { return "Shared with \(list(recipients)) when you ask" }
-        return "\(capture == .screen ? "Screen" : app ?? "") → \(recipients.joined(separator: ", "))"
+        if capture == .app && app == nil { return Message("Private: no app picked") }
+        if recipients.isEmpty { return Message("Stays on this Mac") }
+        guard active else { return Message("Shared with {recipients} when you ask", ["recipients": list(recipients)]) }
+        let to = Message.Value.commas(recipients.map(shown))
+        guard capture == .app, let app else { return Message("Screen → {recipients}", ["recipients": to]) }
+        return Message("{app} → {recipients}", ["app": .text(app), "recipients": to])
     }
 
     /// The indicator sentence (tooltip, popover, Settings): what is sent, and
     /// to whom; while idle, that it is shared only when you ask.
     public static func indicator(capture: CaptureMode, targetApp: String?, recipients: [String], active: Bool = true,
-                                 voiceLocal: Bool = false) -> String {
-        let stays = voiceLocal ? voiceStays : ""
+                                 voiceLocal: Bool = false) -> Message {
+        var values: [String: Message.Value] = ["recipients": list(recipients)]
         switch capture {
         case .screen:
-            if recipients.isEmpty { return "Your screen, voice and app text stay on this Mac" }
+            if recipients.isEmpty { return Message("Your screen, voice and app text stay on this Mac") }
             if voiceLocal {
-                return active ? "Sending your screen and app text to \(list(recipients))\(stays)"
-                    : "Shared with \(list(recipients)) when you ask: your screen and app text\(stays)"
+                return active
+                    ? Message("Sending your screen and app text to {recipients}; your voice stays on this Mac", values)
+                    : Message("Shared with {recipients} when you ask: your screen and app text; your voice stays on this Mac", values)
             }
-            return active ? "Sending your screen, voice and app text to \(list(recipients))"
-                : "Shared with \(list(recipients)) when you ask: your screen, voice and app text"
+            return active ? Message("Sending your screen, voice and app text to {recipients}", values)
+                : Message("Shared with {recipients} when you ask: your screen, voice and app text", values)
         case .app:
-            guard let app = targetApp, !app.isEmpty else { return "Private mode: pick an app to share in Settings" }
-            if recipients.isEmpty { return "Private: only \(app), and it stays on this Mac" }
-            return active ? "Private: sending only \(app) to \(list(recipients))\(stays)"
-                : "Private: \(app) only, shared with \(list(recipients)) when you ask\(stays)"
+            guard let app = targetApp, !app.isEmpty else { return Message("Private mode: pick an app to share in Settings") }
+            values["app"] = .text(app)
+            if recipients.isEmpty { return Message("Private: only {app}, and it stays on this Mac", values) }
+            if voiceLocal {
+                return active
+                    ? Message("Private: sending only {app} to {recipients}; your voice stays on this Mac", values)
+                    : Message("Private: {app} only, shared with {recipients} when you ask; your voice stays on this Mac", values)
+            }
+            return active ? Message("Private: sending only {app} to {recipients}", values)
+                : Message("Private: {app} only, shared with {recipients} when you ask", values)
         }
     }
 }

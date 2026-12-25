@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The Mac app speaks English, German, Turkish, Spanish, French and Arabic, with a right-to-left layout for Arabic. It follows the preferred languages of your Mac, and falls back to English. **Settings → General → Language** sets one language; a change applies at once. This is separate from the language you speak to Beypilot in.
 - `make bench-everyday` runs the everyday requests bench: ten spoken requests on the first try, with a stub model and a simulated Mac, offline. It prints the score and fails when a result changes from the recorded one. What each case checks is in `tests/bench/everyday_requests/README.md`.
 - SoluxHub installs Beypilot and its updates on Mac, Windows and Linux. Each release has the files it takes, and a Sigstore bundle for every file and for `SHA256SUMS`.
 - Windows on ARM computers: `Beypilot-<version>-windows-arm64.exe`.

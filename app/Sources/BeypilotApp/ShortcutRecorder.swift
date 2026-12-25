@@ -12,6 +12,7 @@ struct ShortcutRecorder: View {
     var clearable: Bool
     var onSet: (Shortcut?) -> Void
 
+    @Environment(\.locale) private var locale  // drawn again in a new language
     @ViewState private var recording = false
     @ViewState private var monitor: Any?
     @ViewState private var problem: ShortcutRules.Conflict?
@@ -19,10 +20,11 @@ struct ShortcutRecorder: View {
     var body: some View {
         VStack(alignment: .trailing, spacing: 4) {
             HStack(spacing: 6) {
-                Keycap(text: recording ? "Press keys" : current?.display ?? "None")
-                Button(recording ? "Cancel" : "Change") { recording ? stop() : start() }
+                Keycap(text: recording ? L("Press keys") : current?.shown.text ?? L("None"))
+                    .accessibilityLabel(recording ? L("Press keys") : current?.words.text ?? L("None"))
+                Button(recording ? L("Cancel") : L("Change")) { recording ? stop() : start() }
                 if clearable, current != nil, !recording {
-                    Button("Remove") {
+                    Button(L("Remove")) {
                         problem = nil
                         onSet(nil)
                     }

@@ -42,7 +42,7 @@ public enum BrainLaunch {
 
     public static let providers: [Provider] = [
         Provider(name: "OpenRouter", vendor: "openrouter", keyAccount: "OPENROUTER_API_KEY",
-                 defaultModel: "anthropic/claude-haiku-5.5", keyHint: "One key for many models: openrouter.ai/keys"),
+                 defaultModel: "anthropic/claude-haiku-5.5", keyHint: "openrouter.ai/keys"),
         Provider(name: "OpenAI", vendor: "openai", keyAccount: "OPENAI_API_KEY",
                  defaultModel: "gpt-6-luna", keyHint: "platform.openai.com/api-keys"),
         Provider(name: "Anthropic", vendor: "anthropic", keyAccount: "ANTHROPIC_API_KEY",
@@ -141,24 +141,24 @@ public enum BrainLaunch {
 
     /// What the app says when another program holds the port of the brain it
     /// would start. That program gets no session.
-    public static func foreignListenerNote(url: String) -> String {
-        let place = localEndpoint(url).map { "port \($0.port)" } ?? "the brain's port"
-        return "A Beypilot brain this app did not start is using \(place), so Beypilot did not connect to it. "
-            + "Quit that brain, or to use a brain you started yourself, turn off Start the brain automatically "
-            + "in Settings > Brain."
+    public static func foreignListenerNote(url: String) -> Message {
+        guard let port = localEndpoint(url)?.port else {
+            return Message("A Beypilot brain this app did not start is using the brain's port, so Beypilot did not connect to it. Quit that brain, or to use a brain you started yourself, turn off Start the brain automatically in Settings > Brain.")
+        }
+        return Message("A Beypilot brain this app did not start is using port {port}, so Beypilot did not connect to it. Quit that brain, or to use a brain you started yourself, turn off Start the brain automatically in Settings > Brain.",
+                       ["port": .code(String(port))])
     }
 
     /// The brain URL's port and the next `count` are all held by other programs.
-    public static func portsTakenMessage(port: Int, count: Int) -> String {
-        "Port \(port) and the next \(count) are used by other programs (not a Beypilot brain), so Beypilot's brain "
-            + "could not start. Quit one of them (to see which: lsof -nP -iTCP:\(port) -sTCP:LISTEN), "
-            + "or set another port in Settings > Brain."
+    public static func portsTakenMessage(port: Int, count: Int) -> Message {
+        Message("Port {port} and the next {n} are used by other programs (not a Beypilot brain), so Beypilot's brain could not start. Quit one of them (to see which: {command}), or set another port in Settings > Brain.",
+                ["port": .code(String(port)), "n": .int(count), "command": .code("lsof -nP -iTCP:\(port) -sTCP:LISTEN")])
     }
 
     /// What the app says when auto-start is on but the brain it started is
     /// not there to prove itself; it opens no session then.
-    public static let ownBrainMissingNote = "The brain Beypilot started is not running, so Beypilot did not connect. Retry, "
-        + "or to use a brain you started yourself, turn off Start the brain automatically in Settings > Brain."
+    public static let ownBrainMissingNote = Message(
+        "The brain Beypilot started is not running, so Beypilot did not connect. Retry, or to use a brain you started yourself, turn off Start the brain automatically in Settings > Brain.")
 
     /// Constant-time comparison of two proofs.
     public static func proofsMatch(_ a: String, _ b: String) -> Bool {
@@ -180,13 +180,12 @@ public enum BrainLaunch {
 
     /// Plain words when the app talks to a brain it did not start: keys saved
     /// in the app are not pushed to it.
-    public static func externalBrainNote(brainURL: String, provider name: String, keySaved: Bool) -> String {
+    public static func externalBrainNote(brainURL: String, provider name: String, keySaved: Bool) -> Message {
         let p = provider(named: name)
-        var note = "Using the brain already running at \(brainURL)."
-        if let account = p.keyAccount, keySaved {
-            note += " Your \(p.name) key is saved in Beypilot, but this brain was started outside the app and uses its own environment (\(account))."
-        }
-        return note
+        let using = Message("Using the brain already running at {url}.", ["url": .code(brainURL)])
+        guard let account = p.keyAccount, keySaved else { return using }
+        return .sentences([using, Message("Your {provider} key is saved in Beypilot, but this brain was started outside the app and uses its own environment ({variable}).",
+                                          ["provider": .text(p.name), "variable": .code(account)])])
     }
 
     /// Auth schemes beyond Bearer and Basic (src/beypilot/redact.py
@@ -278,13 +277,14 @@ public enum BrainLaunch {
     /// What to run once before the Local model works: the exact `ollama pull`
     /// for the model that will be used (the default when the field is empty).
     /// Beypilot never downloads it, so the onboarding names the command.
-    public static func localPullHint(model: String) -> String {
+    public static func localPullHint(model: String) -> Message {
         let m = model.trimmingCharacters(in: .whitespacesAndNewlines)
         let local = provider(named: "Local")
         let name = m.isEmpty ? local.defaultModel : m
-        let size = name == local.defaultModel ? " (a 3.3 GB download)" : ""
-        return "Ollama on this Mac. No key, no cloud. Install Ollama, then run ollama pull \(name) once in "
-            + "Terminal\(size). Beypilot never downloads it for you."
+        let command: [String: Message.Value] = ["command": .code("ollama pull \(name)")]
+        return name == local.defaultModel
+            ? Message("Ollama on this Mac. No key, no cloud. Install Ollama, then run {command} once in Terminal (a 3.3 GB download). Beypilot never downloads it for you.", command)
+            : Message("Ollama on this Mac. No key, no cloud. Install Ollama, then run {command} once in Terminal. Beypilot never downloads it for you.", command)
     }
 
     /// "OpenRouter" + "google/gemini-3.1-flash-lite" -> "openrouter:google/gemini-3.1-flash-lite".
@@ -379,13 +379,15 @@ public enum BrainLaunch {
         public static let defaultLanguage = "de"
         public static let fallbackLanguage = "en"
 
-        /// Shown in Settings > Voice, in this order; English names, codes as
-        /// speech-to-text takes them. "" lets speech-to-text detect it.
-        public static let languages: [(code: String, name: String)] = [
-            ("de", "German"), ("tr", "Turkish"), ("en", "English"), ("es", "Spanish"), ("fr", "French"),
-            ("it", "Italian"), ("pt", "Portuguese"), ("nl", "Dutch"), ("pl", "Polish"), ("ru", "Russian"),
-            ("uk", "Ukrainian"), ("ar", "Arabic"), ("hi", "Hindi"), ("zh", "Chinese"), ("ja", "Japanese"),
-            ("ko", "Korean"), ("", "Detect automatically"),
+        /// Shown in Settings > Voice, in this order; codes as speech-to-text
+        /// takes them. "" lets speech-to-text detect it. This is the language
+        /// people speak, not the one the app shows (`UILanguage`).
+        public static let languages: [(code: String, name: Message)] = [
+            ("de", Message("German")), ("tr", Message("Turkish")), ("en", Message("English")), ("es", Message("Spanish")),
+            ("fr", Message("French")), ("it", Message("Italian")), ("pt", Message("Portuguese")), ("nl", Message("Dutch")),
+            ("pl", Message("Polish")), ("ru", Message("Russian")), ("uk", Message("Ukrainian")), ("ar", Message("Arabic")),
+            ("hi", Message("Hindi")), ("zh", Message("Chinese")), ("ja", Message("Japanese")), ("ko", Message("Korean")),
+            ("", Message("Detect automatically")),
         ]
 
         /// Extra `serve` arguments. Only known codes pass, so a stored value
@@ -458,34 +460,36 @@ public enum BrainLaunch {
         throw LaunchError.notInstalled
     }
 
-    public static let notInstalledMessage =
-        "Beypilot could not find its brain. In the Beypilot folder, run: make app"
+    public static let notInstalledMessage = Message(
+        "Beypilot could not find its brain. In the Beypilot folder, run: {command}", ["command": .code("make app")])
 
     /// Turn the tail of the brain's log into one plain sentence. `bundled`:
     /// the brain shipped inside the app, so the fix is a fresh download, not
     /// `make app`.
-    public static func explain(logTail: String, port: Int, bundled: Bool = false) -> String {
+    public static func explain(logTail: String, port: Int, bundled: Bool = false) -> Message {
         let t = logTail
         if bundled && (t.contains("No module named") || t.contains("ModuleNotFoundError")
             || t.contains("Library not loaded") || t.contains("code signature")) {
-            return "Beypilot's built-in brain is damaged. Download Beypilot again and replace the app."
+            return Message("Beypilot's built-in brain is damaged. Download Beypilot again and replace the app.")
         }
         if t.contains("No module named") || t.contains("ModuleNotFoundError") {
-            return "The brain's Python setup is incomplete. In the Beypilot folder, run: make app"
+            return Message("The brain's Python setup is incomplete. In the Beypilot folder, run: {command}", ["command": .code("make app")])
         }
         if t.contains("already in use") || t.contains("Address already in use") || t.contains("Errno 48") {
-            return "Port \(port) is taken by another program. Quit it, or change the brain URL in Settings."
+            return Message("Port {port} is taken by another program. Quit it, or change the brain URL in Settings.",
+                           ["port": .code(String(port))])
         }
         if t.contains("must be private") {
-            return "The folder ~/.beypilot is shared with other users. Run: chmod 700 ~/.beypilot"
+            return Message("The folder {folder} is shared with other users. Run: {command}",
+                           ["folder": .code("~/.beypilot"), "command": .code("chmod 700 ~/.beypilot")])
         }
         if t.contains("requires a different Python") || t.contains("SyntaxError") {
-            return "The brain needs Python 3.13 or newer. Run: make app"
+            return Message("The brain needs Python 3.13 or newer. Run: {command}", ["command": .code("make app")])
         }
         let last = t.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.last { !$0.isEmpty }
         if let last, !last.isEmpty {
-            return "The brain stopped: \(last.prefix(160))"
+            return Message("The brain stopped: {reason}", ["reason": .code(String(last.prefix(160)))])
         }
-        return "The brain did not start. See ~/Library/Logs/Beypilot/brain.log"
+        return Message("The brain did not start. See {file}", ["file": .code("~/Library/Logs/Beypilot/brain.log")])
     }
 }

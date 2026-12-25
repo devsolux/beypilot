@@ -6,18 +6,18 @@ import Foundation
 /// told so in plain words, with a one-click way to a model that works.
 public enum ModelChoice {
     /// Shown wherever the Demo model is selected.
-    public static let demoNotice =
-        "This is the Demo model. It is a scripted demo: it shows a plan and where it would act, but it never clicks or types. Pick a real model to get work done."
+    public static let demoNotice = Message(
+        "This is the Demo model. It is a scripted demo: it shows a plan and where it would act, but it never clicks or types. Pick a real model to get work done.")
 
     /// What the popover offers when the selected model cannot do real work.
     public struct Offer: Equatable, Sendable {
         /// The provider to switch to, nil when there is none ready: open Settings > Models.
         public var provider: String?
         /// The button.
-        public var title: String
-        /// One plain sentence above the button.
-        public var note: String
-        public init(provider: String?, title: String, note: String) {
+        public var title: Message
+        /// Plain sentences above the button.
+        public var note: Message
+        public init(provider: String?, title: Message, note: Message) {
             self.provider = provider
             self.title = title
             self.note = note
@@ -40,17 +40,18 @@ public enum ModelChoice {
                              keySaved: (String) -> Bool) -> Offer? {
         guard needsRealModel(provider: name, keySaved: keySaved) else { return nil }
         let p = BrainLaunch.provider(named: name)
-        let why = p.scripted ? demoNotice : "\(p.name) needs a key before it can work."
+        let why = p.scripted ? demoNotice : Message("{provider} needs a key before it can work.", ["provider": .text(p.name)])
         if chatgpt.usable {
-            return Offer(provider: ChatGPTPlan.providerName, title: "Use my ChatGPT plan",
-                         note: why + " You are signed in to ChatGPT in the Codex CLI, so Beypilot can use that plan with no API key.")
+            return Offer(provider: ChatGPTPlan.providerName, title: Message("Use my ChatGPT plan"),
+                         note: .sentences([why, Message("You are signed in to ChatGPT in the Codex CLI, so Beypilot can use that plan with no API key.")]))
         }
         if let ready = BrainLaunch.providers.first(where: { q in q.keyAccount.map(keySaved) ?? false }) {
-            return Offer(provider: ready.name, title: "Use \(ready.name)",
-                         note: why + " Your \(ready.name) key is already saved.")
+            let name: [String: Message.Value] = ["provider": .text(ready.name)]
+            return Offer(provider: ready.name, title: Message("Use {provider}", name),
+                         note: .sentences([why, Message("Your {provider} key is already saved.", name)]))
         }
-        return Offer(provider: nil, title: "Pick a real model",
-                     note: why + (p.scripted ? "" : " Paste it in Settings > Models, or pick another model."))
+        return Offer(provider: nil, title: Message("Pick a real model"),
+                     note: p.scripted ? why : .sentences([why, Message("Paste it in Settings > Models, or pick another model.")]))
     }
 
     /// Saving a key while the Demo model is selected selects that key's

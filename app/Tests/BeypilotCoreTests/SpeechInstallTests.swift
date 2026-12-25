@@ -1,5 +1,6 @@
 import Testing
 @testable import BeypilotCore
+import BeypilotTestSupport
 
 /// Mutating calls, for #expect (which cannot call one on a value).
 private func begin(_ s: inout SpeechInstall, _ id: String) -> Bool { s.begin(id) }

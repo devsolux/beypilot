@@ -1,5 +1,6 @@
 import Testing
 @testable import BeypilotCore
+import BeypilotTestSupport
 
 @Suite struct CompanionNoticeTests {
     @Test func shortLinesFitTheOverlayAndNeverCutAWord() {

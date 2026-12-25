@@ -22,7 +22,7 @@ extension AppState {
         case .off: "off"
         case .connecting: "connecting"
         case .connected: "connected"
-        case .unreachable(let why): "unreachable (\(why))"
+        case .unreachable(let why): "unreachable (\(why.english))"
         }
         let last = tasks.first.map {
             DiagnosticReport.LastTask(state: $0.state, mode: $0.mode, steps: $0.steps.count, seconds: $0.duration)
@@ -32,7 +32,7 @@ extension AppState {
             macModel: Self.macModel(), mode: mode.rawValue, captureMode: captureMode.rawValue,
             provider: provider, model: model, modelKey: key, brain: "\(brainState) at \(brainURL)",
             permissions: currentPermissions(now: now), lastTask: last,
-            lastProblem: answerIsProblem ? answer : nil)
+            lastProblem: answerIsProblem ? answer?.english : nil)
     }
 
     /// The report text. Saved keys are read only to remove them from it:
@@ -44,7 +44,7 @@ extension AppState {
     }
 
     func copyReport() {
-        answerNote = pasteboard.write(diagnosticReport()) ? "Report copied" : "Could not copy"
+        answerNote = pasteboard.write(diagnosticReport()) ? Message("Report copied") : Message("Could not copy")
     }
 
     static func macModel() -> String {

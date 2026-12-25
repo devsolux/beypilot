@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import BeypilotCore
+import BeypilotTestSupport
 
 /// X, 16 Dec: "overhyped, lots of options but not working very well". Picking
 /// Local gave a 7B Qwen2.5-VL that clicks in pixels, while the README already

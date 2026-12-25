@@ -7,7 +7,7 @@ import BeypilotCore
 /// answered. The brain stores the notes; this only shows and edits them.
 final class AppNotesModel: ObservableObject {
     @Published private(set) var answer = AppNotes.Answer(ok: true, error: nil, app: nil, apps: [:], enabled: true)
-    @Published private(set) var error: String?
+    @Published private(set) var error: Message?
     @Published private(set) var working = false
     /// The running apps' names, as macOS reports them (localized).
     @Published private(set) var choices: [String] = []
@@ -50,9 +50,9 @@ final class AppNotesModel: ObservableObject {
                 self.working = false
                 if let got {
                     self.answer = got
-                    self.error = got.ok ? nil : got.error
+                    self.error = got.ok ? nil : got.error.map { Message(english: $0) }
                 } else {
-                    self.error = "The brain did not answer. Try again in a moment."
+                    self.error = Message("The brain did not answer. Try again in a moment.")
                 }
                 done(got?.ok == true)
             }

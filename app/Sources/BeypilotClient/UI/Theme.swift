@@ -1,4 +1,5 @@
 import AppKit
+import BeypilotCore
 import SwiftUI
 
 /// Beypilot design tokens. Every colour, font,
@@ -120,6 +121,7 @@ public enum Theme {
 public enum BuddyState: String, CaseIterable, Sendable {
     case idle, listening, thinking, working, waiting, paused, error, done
 
+    /// From the brain's label, which is English on the wire in every language.
     public init(label: String) {
         switch label {
         case "Listening": self = .listening
@@ -131,16 +133,16 @@ public enum BuddyState: String, CaseIterable, Sendable {
         }
     }
 
-    public var word: String {
+    public var word: Message {
         switch self {
-        case .idle: return ""
-        case .listening: return "Listening"
-        case .thinking: return "Thinking"
-        case .working: return "Working"
-        case .waiting: return "Waiting for you"
-        case .paused: return "Paused"
-        case .error: return "Error"
-        case .done: return "Done"
+        case .idle: return Message(verbatim: "")
+        case .listening: return Message("Listening")
+        case .thinking: return Message("Thinking")
+        case .working: return Message("Working")
+        case .waiting: return Message("Waiting for you")
+        case .paused: return Message("Paused")
+        case .error: return Message("Error")
+        case .done: return Message("Done")
         }
     }
 

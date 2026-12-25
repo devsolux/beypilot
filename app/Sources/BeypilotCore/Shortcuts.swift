@@ -75,24 +75,47 @@ public struct Shortcut: Codable, Equatable, Hashable, Sendable {
         return m
     }
 
-    /// "⌃Space", "⌥⌘K".
+    /// "⌃Space", "⌥⌘K": the English spelling, for logs and reports.
     public var display: String {
         modifiers.sorted().map(\.symbol).joined() + Self.keyName(keyCode)
     }
 
+    /// `display` with the key named in the language shown, kept left to right.
+    public var shown: Message {
+        Message("{keys}", ["keys": .leftToRight(.message(Message(
+            "{modifiers}{key}", ["modifiers": .text(modifiers.sorted().map(\.symbol).joined()), "key": Self.keyWords(keyCode)])))])
+    }
+
     /// For VoiceOver: "Control and Space", "Option, Command and K".
-    public var words: String {
-        let mods = modifiers.sorted().map { m -> String in
+    public var words: Message {
+        let mods = modifiers.sorted().map { m -> Message.Value in
             switch m {
-            case .control: return "Control"
-            case .option: return "Option"
-            case .shift: return "Shift"
-            case .cmd: return "Command"
+            case .control: return .message(Message("Control", context: "key"))
+            case .option: return .message(Message("Option", context: "key"))
+            case .shift: return .message(Message("Shift", context: "key"))
+            case .cmd: return .message(Message("Command", context: "key"))
             }
         }
-        let parts = mods + [Self.keyName(keyCode)]
-        if parts.count == 1 { return parts[0] }
-        return parts.dropLast().joined(separator: ", ") + " and " + parts.last!
+        return Message("{keys}", ["keys": .list(mods + [Self.keyWords(keyCode)])])
+    }
+
+    /// `keyName` for people: "Space" is a word, "K" and "F5" are not.
+    static func keyWords(_ code: UInt16) -> Message.Value {
+        switch code {
+        case 49: return .message(Message("Space", context: "key"))
+        case 36: return .message(Message("Return", context: "key"))
+        case 48: return .message(Message("Tab", context: "key"))
+        case 51: return .message(Message("Delete", context: "key"))
+        case 53: return .message(Message("Esc", context: "key"))
+        case 117: return .message(Message("Fwd Delete", context: "key"))
+        case 115: return .message(Message("Home", context: "key"))
+        case 119: return .message(Message("End", context: "key"))
+        case 116: return .message(Message("Page Up", context: "key"))
+        case 121: return .message(Message("Page Down", context: "key"))
+        default:
+            let name = keyName(code)
+            return name == "Key \(code)" ? .message(Message("Key {code}", ["code": .code(String(code))])) : .text(name)
+        }
     }
 
     static let named: [UInt16: String] = [
@@ -169,13 +192,15 @@ public enum SystemShortcuts {
     }
 
     /// Shown in the popover on the launch where a saved ⌃Space was changed.
-    public static func movedNote(from old: Shortcut = Shortcut.defaultTalk, to new: Shortcut = fallbackTalk) -> String {
-        "Your talk shortcut is now \(new.display). macOS uses \(old.display) to switch the keyboard input source on this Mac. Change it in Settings > Shortcuts."
+    public static func movedNote(from old: Shortcut = Shortcut.defaultTalk, to new: Shortcut = fallbackTalk) -> Message {
+        Message("Your talk shortcut is now {new}. macOS uses {old} to switch the keyboard input source on this Mac. Change it in Settings > Shortcuts.",
+                ["new": .message(new.shown), "old": .message(old.shown)])
     }
 
     /// Shown in Settings > Shortcuts and the popover when the chosen shortcut is one macOS holds.
-    public static func note(_ s: Shortcut) -> String {
-        "\(s.display) also switches the keyboard input source on this Mac. Pick another shortcut, for example \(fallbackTalk.display)."
+    public static func note(_ s: Shortcut) -> Message {
+        Message("{shortcut} also switches the keyboard input source on this Mac. Pick another shortcut, for example {example}.",
+                ["shortcut": .message(s.shown), "example": .message(fallbackTalk.shown)])
     }
 }
 
@@ -211,56 +236,56 @@ public final class KeyPresence {
 /// refused in Settings; a warning is shown but the shortcut is kept.
 public enum ShortcutRules {
     public struct Conflict: Equatable, Sendable {
-        public var message: String
+        public var message: Message
         public var blocking: Bool
     }
 
     struct Known {
         var combo: String
-        var name: String
+        var name: Message
         var blocking = true
     }
 
     /// Common macOS system and app shortcuts (US layout key codes).
     static let known: [Known] = [
-        Known(combo: "cmd+space", name: "Spotlight"),
-        Known(combo: "option+cmd+space", name: "Finder search"),
-        Known(combo: "control+cmd+space", name: "Emoji & Symbols"),
-        Known(combo: "cmd+tab", name: "the app switcher"),
-        Known(combo: "shift+cmd+tab", name: "the app switcher"),
-        Known(combo: "cmd+`", name: "switching windows"),
-        Known(combo: "cmd+q", name: "Quit"),
-        Known(combo: "shift+cmd+q", name: "Log Out"),
-        Known(combo: "control+cmd+q", name: "Lock Screen"),
-        Known(combo: "option+cmd+escape", name: "Force Quit"),
-        Known(combo: "cmd+w", name: "Close Window"),
-        Known(combo: "cmd+h", name: "Hide"),
-        Known(combo: "option+cmd+h", name: "Hide Others"),
-        Known(combo: "cmd+m", name: "Minimize"),
-        Known(combo: "cmd+,", name: "Settings in every app"),
-        Known(combo: "control+cmd+f", name: "Full Screen"),
-        Known(combo: "cmd+c", name: "Copy"),
-        Known(combo: "cmd+v", name: "Paste"),
-        Known(combo: "cmd+x", name: "Cut"),
-        Known(combo: "cmd+z", name: "Undo"),
-        Known(combo: "shift+cmd+z", name: "Redo"),
-        Known(combo: "cmd+a", name: "Select All"),
-        Known(combo: "cmd+s", name: "Save"),
-        Known(combo: "cmd+p", name: "Print"),
-        Known(combo: "cmd+n", name: "New"),
-        Known(combo: "cmd+o", name: "Open"),
-        Known(combo: "cmd+f", name: "Find"),
-        Known(combo: "cmd+t", name: "New Tab"),
-        Known(combo: "shift+cmd+3", name: "Screenshot"),
-        Known(combo: "shift+cmd+4", name: "Screenshot"),
-        Known(combo: "shift+cmd+5", name: "Screenshot"),
-        Known(combo: "shift+cmd+/", name: "Help"),
-        Known(combo: "control+up", name: "Mission Control"),
-        Known(combo: "control+down", name: "App Exposé"),
-        Known(combo: "control+left", name: "switching Spaces"),
-        Known(combo: "control+right", name: "switching Spaces"),
-        Known(combo: "control+space", name: "Select the previous input source (only with more than one keyboard input source)", blocking: false),
-        Known(combo: "control+option+space", name: "Select the next input source (only with more than one keyboard input source)", blocking: false),
+        Known(combo: "cmd+space", name: Message(verbatim: "Spotlight")),
+        Known(combo: "option+cmd+space", name: Message("Finder search", context: "macOS shortcut")),
+        Known(combo: "control+cmd+space", name: Message("Emoji & Symbols", context: "macOS shortcut")),
+        Known(combo: "cmd+tab", name: Message("the app switcher", context: "macOS shortcut")),
+        Known(combo: "shift+cmd+tab", name: Message("the app switcher", context: "macOS shortcut")),
+        Known(combo: "cmd+`", name: Message("switching windows", context: "macOS shortcut")),
+        Known(combo: "cmd+q", name: Message("Quit", context: "macOS shortcut")),
+        Known(combo: "shift+cmd+q", name: Message("Log Out", context: "macOS shortcut")),
+        Known(combo: "control+cmd+q", name: Message("Lock Screen", context: "macOS shortcut")),
+        Known(combo: "option+cmd+escape", name: Message("Force Quit", context: "macOS shortcut")),
+        Known(combo: "cmd+w", name: Message("Close Window", context: "macOS shortcut")),
+        Known(combo: "cmd+h", name: Message("Hide", context: "macOS shortcut")),
+        Known(combo: "option+cmd+h", name: Message("Hide Others", context: "macOS shortcut")),
+        Known(combo: "cmd+m", name: Message("Minimize", context: "macOS shortcut")),
+        Known(combo: "cmd+,", name: Message("Settings in every app", context: "macOS shortcut")),
+        Known(combo: "control+cmd+f", name: Message("Full Screen", context: "macOS shortcut")),
+        Known(combo: "cmd+c", name: Message("Copy", context: "macOS shortcut")),
+        Known(combo: "cmd+v", name: Message("Paste", context: "macOS shortcut")),
+        Known(combo: "cmd+x", name: Message("Cut", context: "macOS shortcut")),
+        Known(combo: "cmd+z", name: Message("Undo", context: "macOS shortcut")),
+        Known(combo: "shift+cmd+z", name: Message("Redo", context: "macOS shortcut")),
+        Known(combo: "cmd+a", name: Message("Select All", context: "macOS shortcut")),
+        Known(combo: "cmd+s", name: Message("Save", context: "macOS shortcut")),
+        Known(combo: "cmd+p", name: Message("Print", context: "macOS shortcut")),
+        Known(combo: "cmd+n", name: Message("New", context: "macOS shortcut")),
+        Known(combo: "cmd+o", name: Message("Open", context: "macOS shortcut")),
+        Known(combo: "cmd+f", name: Message("Find", context: "macOS shortcut")),
+        Known(combo: "cmd+t", name: Message("New Tab", context: "macOS shortcut")),
+        Known(combo: "shift+cmd+3", name: Message("Screenshot", context: "macOS shortcut")),
+        Known(combo: "shift+cmd+4", name: Message("Screenshot", context: "macOS shortcut")),
+        Known(combo: "shift+cmd+5", name: Message("Screenshot", context: "macOS shortcut")),
+        Known(combo: "shift+cmd+/", name: Message("Help", context: "macOS shortcut")),
+        Known(combo: "control+up", name: Message(verbatim: "Mission Control")),
+        Known(combo: "control+down", name: Message(verbatim: "App Exposé")),
+        Known(combo: "control+left", name: Message("switching Spaces", context: "macOS shortcut")),
+        Known(combo: "control+right", name: Message("switching Spaces", context: "macOS shortcut")),
+        Known(combo: "control+space", name: Message("Select the previous input source (only with more than one keyboard input source)", context: "macOS shortcut"), blocking: false),
+        Known(combo: "control+option+space", name: Message("Select the next input source (only with more than one keyboard input source)", context: "macOS shortcut"), blocking: false),
     ]
 
     static let table: [Shortcut: Known] = {
@@ -272,17 +297,18 @@ public enum ShortcutRules {
     /// Nil when `s` is fine. `other` is the other Beypilot shortcut (talk vs stop).
     public static func conflict(_ s: Shortcut, other: Shortcut? = nil) -> Conflict? {
         if s.keyCode == Shortcut.escapeKeyCode {
-            return Conflict(message: "Esc is kept for stopping: Esc twice always stops everything.", blocking: true)
+            return Conflict(message: Message("Esc is kept for stopping: Esc twice always stops everything."), blocking: true)
         }
         if let other, other == s {
-            return Conflict(message: "Talk and stop need different shortcuts.", blocking: true)
+            return Conflict(message: Message("Talk and stop need different shortcuts."), blocking: true)
         }
         let strong = s.modifiers.subtracting([.shift])
         if strong.isEmpty && !s.isFunctionKey {
-            return Conflict(message: "Add ⌃, ⌥ or ⌘ so normal typing never triggers it.", blocking: true)
+            return Conflict(message: Message("Add ⌃, ⌥ or ⌘ so normal typing never triggers it."), blocking: true)
         }
         if let k = table[s] {
-            return Conflict(message: "\(s.display) is used by macOS for \(k.name).", blocking: k.blocking)
+            return Conflict(message: Message("{shortcut} is used by macOS for {name}.",
+                                             ["shortcut": .message(s.shown), "name": .message(k.name)]), blocking: k.blocking)
         }
         return nil
     }
@@ -295,7 +321,8 @@ public enum ShortcutRules {
     /// The same rules against every other Beypilot shortcut (talk, stop, open).
     public static func conflict(_ s: Shortcut, others: [Shortcut]) -> Conflict? {
         if s.keyCode != Shortcut.escapeKeyCode, others.contains(s) {
-            return Conflict(message: "\(s.display) is already a Beypilot shortcut. Each one needs its own keys.", blocking: true)
+            return Conflict(message: Message("{shortcut} is already a Beypilot shortcut. Each one needs its own keys.",
+                                             ["shortcut": .message(s.shown)]), blocking: true)
         }
         return conflict(s, other: nil)
     }

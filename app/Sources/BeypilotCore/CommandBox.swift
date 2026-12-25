@@ -34,14 +34,22 @@ public enum CommandBox {
     /// shortcut, `SystemShortcuts.holds`). `registered`: false when another
     /// app already holds it. Checked every time the shortcuts are registered.
     public static func openShortcutProblem(open: Shortcut?, talk: Shortcut, stop: Shortcut?,
-                                           systemHeld: Bool, registered: Bool = true) -> String? {
+                                           systemHeld: Bool, registered: Bool = true) -> Message? {
         guard let open else { return nil }
-        let fix = "Pick another in Settings > Shortcuts > Open the command box."
-        if open == talk { return "\(open.display) is your talk shortcut, so it cannot also open the command box. \(fix)" }
-        if open == stop { return "\(open.display) is your stop shortcut, so it cannot also open the command box. \(fix)" }
-        if systemHeld { return "\(open.display) switches the keyboard input source on this Mac. \(fix)" }
-        if !registered { return "\(open.display) is already used by another app. \(fix)" }
-        return nil
+        let keys: [String: Message.Value] = ["shortcut": .message(open.shown)]
+        let why: Message
+        if open == talk {
+            why = Message("{shortcut} is your talk shortcut, so it cannot also open the command box.", keys)
+        } else if open == stop {
+            why = Message("{shortcut} is your stop shortcut, so it cannot also open the command box.", keys)
+        } else if systemHeld {
+            why = Message("{shortcut} switches the keyboard input source on this Mac.", keys)
+        } else if !registered {
+            why = Message("{shortcut} is already used by another app.", keys)
+        } else {
+            return nil
+        }
+        return .sentences([why, Message("Pick another in Settings > Shortcuts > Open the command box.")])
     }
 
     // Placement (public #1007, #854). Every rect is in AppKit screen

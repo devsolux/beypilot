@@ -74,10 +74,16 @@ let package = Package(
         ),
         .executableTarget(name: "beypilot-client", dependencies: ["BeypilotCore", "BeypilotClient"], swiftSettings: v5),
         .executableTarget(name: "FixtureApp", swiftSettings: v5),
-        .testTarget(name: "BeypilotAppTests", dependencies: ["BeypilotApp"], swiftSettings: testSwift, linkerSettings: testLink),
-        .testTarget(name: "BeypilotCoreTests", dependencies: ["BeypilotCore"], swiftSettings: testSwift, linkerSettings: testLink),
+        // Lets every test compare a `Message` with its English words.
+        .target(name: "BeypilotTestSupport", dependencies: ["BeypilotCore"], path: "Tests/BeypilotTestSupport", swiftSettings: v5),
         .testTarget(
-            name: "BeypilotClientTests", dependencies: ["BeypilotCore", "BeypilotClient"],
+            name: "BeypilotAppTests", dependencies: ["BeypilotApp", "BeypilotTestSupport"],
+            swiftSettings: testSwift, linkerSettings: testLink),
+        .testTarget(
+            name: "BeypilotCoreTests", dependencies: ["BeypilotCore", "BeypilotTestSupport"],
+            swiftSettings: testSwift, linkerSettings: testLink),
+        .testTarget(
+            name: "BeypilotClientTests", dependencies: ["BeypilotCore", "BeypilotClient", "BeypilotTestSupport"],
             swiftSettings: testSwift, linkerSettings: testLink),
     ]
 )

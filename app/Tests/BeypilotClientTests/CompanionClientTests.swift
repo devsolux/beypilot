@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import BeypilotClient
 @testable import BeypilotCore
+import BeypilotTestSupport
 
 final class FakePasteboard: PasteboardWriting {
     var items: [String] = []

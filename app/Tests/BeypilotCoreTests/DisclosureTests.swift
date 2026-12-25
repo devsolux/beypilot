@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import BeypilotCore
+import BeypilotTestSupport
 
 @Suite struct DisclosureTests {
     @Test func firstRunTextNamesTheProvider() {
@@ -55,13 +56,13 @@ import Testing
     @Test func localVoiceAndMemoryBothShow() {
         let both = Disclosure.firstRun(recipients: ["OpenAI"], voiceLocal: true, memoryOn: true)
         #expect(both == "Beypilot sends your screen and the text of the app you are using to OpenAI, while it is running. Your voice stays on this Mac. "
-            + Disclosure.memorySent)
+            + Disclosure.memorySent.english)
         #expect(!both.contains("your voice and"))
         // The setup-level overload passes both through.
         #expect(Disclosure.firstRun(provider: "Anthropic", model: nil, liveProvider: "gemini-live:x", liveOn: true,
                                     openAIKey: false, voiceLocal: true, memoryOn: true)
             == "Beypilot sends your screen and the text of the app you are using to Anthropic, while it is running. Your voice stays on this Mac. "
-            + Disclosure.memorySent)
+            + Disclosure.memorySent.english)
     }
 
     @Test func firstRunMentionsMemoryOnlyWhenOn() {
@@ -69,11 +70,11 @@ import Testing
         let on = Disclosure.firstRun(recipients: ["OpenAI"], memoryOn: true)
         #expect(off == Disclosure.firstRun(recipients: ["OpenAI"]))  // unchanged when off
         #expect(!off.contains("Memory"))
-        #expect(on == off + " " + Disclosure.memorySent)
+        #expect(on == off.english + " " + Disclosure.memorySent.english)
         #expect(on.contains("recent tasks and stated preferences") && on.contains("~/.beypilot"))
         // A model on this Mac: memory stays there too.
         let local = Disclosure.firstRun(recipients: [], memoryOn: true)
-        #expect(local.hasSuffix(Disclosure.memoryLocal))
+        #expect(local.hasSuffix(Disclosure.memoryLocal.english))
         #expect(local.contains("stay on this Mac"))
     }
 
@@ -87,7 +88,7 @@ import Testing
         // Local and Demo models keep frames on the Mac.
         #expect(Disclosure.recipients(provider: "Local", liveProvider: nil, openAIKey: false).isEmpty)
         #expect(Disclosure.recipients(provider: "Demo", liveProvider: nil, openAIKey: true) == ["OpenAI"])
-        #expect(Disclosure.list(["A", "B"]) == "A and B")
+        #expect(Message("{names}", ["names": Disclosure.list(["A", "B"])]) == "A and B")
     }
 
     /// The Live model's company is named only while Live is on: the Demo model

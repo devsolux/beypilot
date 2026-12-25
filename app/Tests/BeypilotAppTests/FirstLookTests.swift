@@ -115,7 +115,7 @@ private func firstRunState() -> (AppState, () -> [String]) {
 @MainActor @Test func theAgentPageOffersItAndSaysNothingLeavesTheMac() async {
     let (s, _) = firstRunState()
     let entries = await spoken(.agent, s)
-    let look = entries.first { $0.control && $0.label == "See it work first: try scroll down" }
+    let look = entries.first { $0.control && $0.label == "See it work first: try “scroll down”" }
     #expect(look?.hint?.contains("no model, no key and no permission") == true)
     #expect(look?.hint?.contains("nothing leaves this Mac") == true)
     s.autoStartBrain = false

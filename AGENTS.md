@@ -83,6 +83,13 @@ part you touched. That is enough for a commit and a push.
   fallback, offered in the order de, tr, en, es, fr, it, then the rest.
   `src/beypilot/language.py` holds the rule; the app's `BrainLaunch.Voice`
   keeps the same codes and order. Examples in docs use `de`.
+- **Interface language (Mac app):** `app/Sources/BeypilotCore/Localization/`
+  holds the one catalog in six languages (en, de, tr, es, fr, ar) and the one
+  rule that picks the language. Views draw text with `L("…")`, stored text is
+  a `Message`, both keyed by the English sentence with named `{values}`. A new
+  text needs all six translations (German du, Turkish sen, Spanish tú, French
+  vous); `CatalogTests` fails on a missing or unused one. Sentences the brain
+  sends stay English on the wire and are translated through `Catalog.brain`.
 - **Dependencies are pinned exactly:** `==` in `pyproject.toml` with a comment
   saying why, `=x.y.z` plus `Cargo.lock` and `--locked` in Rust. A new
   dependency needs a reason and a clean `make ci-deps`. Providers use `httpx`

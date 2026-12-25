@@ -1,0 +1,6 @@
+/* What macOS says when it asks for a permission. The app's own texts are in BeypilotCore/Localization. */
+"NSScreenCaptureUsageDescription" = "Beypilot regarde votre écran pour voir ce dont vous parlez et vérifier son propre travail.";
+"NSMicrophoneUsageDescription" = "Beypilot écoute tant que vous maintenez la touche pour parler, afin que vous puissiez faire vos demandes à la voix.";
+"NSSpeechRecognitionUsageDescription" = "Quand votre réglage vocal ne parvient pas à transcrire ce que vous dites, Beypilot utilise la reconnaissance vocale d’Apple sur ce Mac. Rien n’est envoyé pour cela.";
+"NSAppleEventsUsageDescription" = "Beypilot utilise les Apple Events pour contrôler des apps sur votre Mac quand vous le demandez.";
+"NSAccessibilityUsageDescription" = "Beypilot utilise Accessibilité pour appuyer sur les boutons et écrire à votre place dans les apps, et pour s’arrêter dès que vous touchez la souris ou le clavier.";

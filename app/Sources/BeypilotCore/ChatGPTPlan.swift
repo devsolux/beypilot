@@ -12,21 +12,21 @@ public enum ChatGPTPlan {
     public static let providerName = "ChatGPT plan"
 
     /// The one line shown next to the option.
-    public static let explainer =
-        "Plans with your ChatGPT plan through the Codex CLI you signed in with. No API key; Beypilot only runs the CLI and never reads your Codex sign-in."
+    public static let explainer = Message(
+        "Plans with your ChatGPT plan through the Codex CLI you signed in with. No API key; Beypilot only runs the CLI and never reads your Codex sign-in.")
 
     public enum SignIn: Equatable, Sendable {
         case unchecked, missing, chatgpt, apiKey, signedOut, unknown
 
         /// One plain sentence for Settings and onboarding.
-        public var summary: String {
+        public var summary: Message {
             switch self {
-            case .unchecked: return "Checking for the Codex CLI"
-            case .missing: return "Codex CLI not found. Install it, then run codex login in Terminal."
-            case .chatgpt: return "Codex CLI found, signed in with ChatGPT."
-            case .apiKey: return "Codex is signed in with an API key, not a ChatGPT plan. Sign in with ChatGPT to use the plan."
-            case .signedOut: return "Codex CLI found but not signed in. Sign in with ChatGPT to use the plan."
-            case .unknown: return "Codex CLI found; could not tell if it is signed in."
+            case .unchecked: return Message("Checking for the Codex CLI")
+            case .missing: return Message("Codex CLI not found. Install it, then run {command} in Terminal.", ["command": .code("codex login")])
+            case .chatgpt: return Message("Codex CLI found, signed in with ChatGPT.")
+            case .apiKey: return Message("Codex is signed in with an API key, not a ChatGPT plan. Sign in with ChatGPT to use the plan.")
+            case .signedOut: return Message("Codex CLI found but not signed in. Sign in with ChatGPT to use the plan.")
+            case .unknown: return Message("Codex CLI found; could not tell if it is signed in.")
             }
         }
 
@@ -51,7 +51,7 @@ public enum ChatGPTPlan {
         case idle
         /// `codex login` is running; `page` is its sign-in link when it printed one.
         case waiting(page: URL?)
-        case failed(String)
+        case failed(Message)
     }
 
     /// The sign-in link `codex login` printed, only when it is OpenAI's own
@@ -69,13 +69,13 @@ public enum ChatGPTPlan {
 
     /// What to say when `codex login` ended without a ChatGPT sign-in.
     /// Nil when it worked.
-    public static func signInFailure(exitCode: Int32?, timedOut: Bool, cancelled: Bool, after: SignIn) -> String? {
+    public static func signInFailure(exitCode: Int32?, timedOut: Bool, cancelled: Bool, after: SignIn) -> Message? {
         if after.usable { return nil }
-        if cancelled { return "Sign-in cancelled." }
-        if timedOut { return "Sign-in took longer than 3 minutes, so it stopped. Try again." }
-        if after == .apiKey { return "Codex is still signed in with an API key. Pick \"Sign in with ChatGPT\" on the page." }
-        if let exitCode, exitCode != 0 { return "Codex could not finish signing in (exit \(exitCode)). Try again." }
-        return "Codex did not report a ChatGPT sign-in. Try again."
+        if cancelled { return Message("Sign-in cancelled.") }
+        if timedOut { return Message("Sign-in took longer than 3 minutes, so it stopped. Try again.") }
+        if after == .apiKey { return Message("Codex is still signed in with an API key. Pick \"Sign in with ChatGPT\" on the page.") }
+        if let exitCode, exitCode != 0 { return Message("Codex could not finish signing in (exit {code}). Try again.", ["code": .code("\(exitCode)")]) }
+        return Message("Codex did not report a ChatGPT sign-in. Try again.")
     }
 
     /// The usual install folders, searched before PATH so an earlier PATH

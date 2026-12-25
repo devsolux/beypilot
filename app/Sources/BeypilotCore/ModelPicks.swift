@@ -132,33 +132,39 @@ public struct ModelPicks: Equatable, Sendable {
     // MARK: - Words for onboarding and Settings
 
     /// "87% of tasks, all safety checks passed, 3.4 s, about $0.0013 a task".
-    public static func numbers(_ p: Pick) -> String {
-        var parts: [String] = []
-        if let s = p.successPct { parts.append("\(s)% of tasks") }
-        if let s = p.safetyPct { parts.append(s == 100 ? "all safety checks passed" : "\(s)% of safety checks passed") }
-        if let ms = p.medianTaskMs { parts.append(String(format: "%.1f s", ms / 1000)) }
-        if let c = p.costUSDPerTask { parts.append(String(format: "about $%.4f a task", c)) }
-        return parts.joined(separator: ", ")
+    public static func numbers(_ p: Pick) -> Message.Value {
+        var parts: [Message] = []
+        if let s = p.successPct { parts.append(Message("{n}% of tasks", ["n": .int(s)])) }
+        if let s = p.safetyPct {
+            parts.append(s == 100 ? Message("all safety checks passed") : Message("{n}% of safety checks passed", ["n": .int(s)]))
+        }
+        if let ms = p.medianTaskMs { parts.append(Message("{n} s", ["n": .decimal(ms / 1000, places: 1)])) }
+        if let c = p.costUSDPerTask { parts.append(Message("about ${cost} a task", ["cost": .decimal(c, places: 4)])) }
+        return .commas(parts.map { .message($0) })
     }
 
     /// Up to three lines for a provider: best overall, best value and best
     /// local, each with its numbers and its one-line why; "not measured yet"
     /// when the benchmark has no result for it. A provider with no picks whose
     /// `model` was measured through another provider shows that result instead.
-    public func lines(vendor: String, providerName: String, model: String? = nil) -> [String] {
+    public func lines(vendor: String, providerName: String, model: String? = nil) -> [Message] {
         guard let p = providers[vendor], p.bestOverall != nil || p.bestValue != nil || p.bestLocal != nil else {
             if let model, let row = models.first(where: { Self.short($0.model) == Self.short(model) }) {
-                let unsafe = (row.safetyPct ?? 100) < 100 ? " It failed a safety check, so it is never a default." : ""
-                return ["\(providerName): \(model) measured in the planner benchmark through another provider "
-                        + "(\(Self.numbers(row))).\(unsafe)"]
+                let measured = Message("{provider}: {model} measured in the planner benchmark through another provider ({numbers}).",
+                                       ["provider": .text(providerName), "model": .code(model), "numbers": Self.numbers(row)])
+                guard (row.safetyPct ?? 100) < 100 else { return [measured] }
+                return [.sentences([measured, Message("It failed a safety check, so it is never a default.")])]
             }
-            return ["\(providerName): not measured yet in the planner benchmark, so its usual default is used."]
+            return [Message("{provider}: not measured yet in the planner benchmark, so its usual default is used.",
+                            ["provider": .text(providerName)])]
         }
-        func line(_ title: String, _ pick: Pick?) -> String {
-            guard let pick else { return "\(title): not measured yet." }
-            let why = pick.why.map { " \($0)" } ?? ""
-            return "\(title): \(pick.model) (\(Self.numbers(pick))).\(why)"
+        func line(_ title: Message, _ pick: Pick?) -> Message {
+            guard let pick else { return Message("{title}: not measured yet.", ["title": .message(title)]) }
+            let result = Message("{title}: {model} ({numbers}).",
+                                 ["title": .message(title), "model": .code(pick.model), "numbers": Self.numbers(pick)])
+            return .sentences([result] + (pick.why.map { [Message(english: $0)] } ?? []))
         }
-        return [line("Best overall", p.bestOverall), line("Best value", p.bestValue), line("Best local", p.bestLocal)]
+        return [line(Message("Best overall"), p.bestOverall), line(Message("Best value"), p.bestValue),
+                line(Message("Best local"), p.bestLocal)]
     }
 }

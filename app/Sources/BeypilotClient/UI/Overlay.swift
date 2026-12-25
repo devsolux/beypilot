@@ -1,4 +1,5 @@
 import AppKit
+import BeypilotCore
 import SwiftUI
 
 /// Transparent panel covering one screen at screen-saver level. Click-through
@@ -120,6 +121,7 @@ struct OverlayRootView: View {
         }
         .coordinateSpace(name: "overlay")
         .frame(width: size.width, height: size.height)
+        .environment(\.layoutDirection, .leftToRight)  // everything here sits at a point of the screen
         .onPreferenceChange(PillFrameKey.self) { r in
             model.pillRect = r.isNull ? nil : r.offsetBy(dx: origin.x, dy: origin.y)
         }
@@ -213,6 +215,8 @@ struct PillContent: View {
                 LabelPill(state: model.state, text: model.labelText, time: time, onStop: { model.onStop?() })
             }
         }
+        .environment(\.layoutDirection, .shown)
+        .environment(\.locale, UIText.locale)
         .animation(Theme.Motion.snappy, value: model.state)
     }
 }

@@ -9,12 +9,12 @@ import SwiftUI
 // utility around it (popover, onboarding, settings, history).
 //
 //   Beypilot.app                      normal launch
-//   BeypilotApp --shot popover|onboarding|settings|history [--theme light|dark] [--frame-file PATH]
+//   BeypilotApp --shot popover|onboarding|settings|history [--theme light|dark] [--language ID] [--frame-file PATH]
 //                                     render one window with sample data for screenshots
 //                                     (no brain connection, no microphone, no prompts)
 //   Beypilot --self-test DIR          onboarding to the Demo model and a dry run with the
 //                                     app's own brain, settings isolated (see SelfTest.swift)
-//   BeypilotApp --render-onboarding DIR
+//   BeypilotApp --render-onboarding DIR [--language ID]
 //                                     every onboarding screen to PNG (ImageRenderer, light
 //                                     and dark); needs no visible screen
 
@@ -29,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     /// The command box as a floating window, when the menu-bar icon cannot hold the popover.
     var commandPanel: NSPanel?
     private var indicatorObserver: AnyCancellable?
+    private var languageWatch: [NSObjectProtocol] = []
 
     /// An accessory app shows no menu bar, but AppKit still finds the editing shortcuts
     /// (Cmd+V, Cmd+C, Cmd+A, Cmd+Z) through the main menu's key equivalents. Without one,
@@ -37,21 +38,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let main = NSMenu()
         let appItem = NSMenuItem()
         let appMenu = NSMenu()
-        appMenu.addItem(withTitle: "Quit Beypilot", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: L("Quit Beypilot"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
         main.addItem(appItem)
         let editItem = NSMenuItem()
-        let edit = NSMenu(title: "Edit")
-        edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
-        edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+        let edit = NSMenu(title: L("Edit"))
+        edit.addItem(withTitle: L("Undo"), action: Selector(("undo:")), keyEquivalent: "z")
+        edit.addItem(withTitle: L("Redo"), action: Selector(("redo:")), keyEquivalent: "Z")
         edit.addItem(.separator())
-        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        edit.addItem(withTitle: L("Cut"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: L("Copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: L("Paste"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: L("Select All"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         editItem.submenu = edit
         main.addItem(editItem)
         NSApp.mainMenu = main
+    }
+
+    /// Automatic follows the Mac: look again when its languages or formats
+    /// change, and when the app comes to the front (a change made in System
+    /// Settings meanwhile).
+    func watchLanguage() {
+        state.languageChanged = { [weak self] in self?.showLanguage() }
+        languageWatch = [NSLocale.currentLocaleDidChangeNotification, NSApplication.didBecomeActiveNotification].map {
+            NotificationCenter.default.addObserver(forName: $0, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.state.refreshLanguage() }
+            }
+        }
+        state.refreshLanguage()
+    }
+
+    /// What AppKit draws, in the language shown now. The SwiftUI views follow by themselves.
+    func showLanguage() {
+        installMenu()
+        for (name, w) in windows { w.title = AppWindows.title(name).text }
+        commandPanel?.setAccessibilityLabel(L("Beypilot command box"))
+        refreshIndicator()
     }
 
     func applicationDidFinishLaunching(_ n: Notification) {
@@ -61,6 +83,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         SecureFieldMask.manualStateFile = folder.appendingPathComponent("manual-accessibility.json")
         SecureFieldMask.restoreAfterCrash()
+        watchLanguage()
         installMenu()
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.image = StatusIcon.image(running: false)
@@ -236,7 +259,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         p.hidesOnDeactivate = false
         p.isReleasedWhenClosed = false
         p.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
-        p.setAccessibilityLabel("Beypilot command box")
+        p.setAccessibilityLabel(L("Beypilot command box"))
         p.setFrameOrigin(CommandBox.floatingOrigin(size: p.frame.size, visibleFrame: screen.visibleFrame))
         stopPanelWatch()
         let center = NotificationCenter.default
@@ -271,17 +294,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         hotkey = nil
         stopHotkey = nil
         openHotkey = nil
-        var taken: [String] = []
+        var taken: [Shortcut] = []
         let talk = state.companion.talk
         refreshIndicator()  // the tooltip names the chosen talk shortcut
         let h = Hotkey(id: 1, keyCode: UInt32(talk.keyCode), modifiers: talk.carbonModifiers,
                        down: { [weak self] in self?.state.startListening() },
                        up: { [weak self] in self?.state.stopListening() })
-        if h.registered { hotkey = h } else { taken.append(talk.display) }
+        if h.registered { hotkey = h } else { taken.append(talk) }
         if let stop = state.companion.stop {
             let s = Hotkey(id: 2, keyCode: UInt32(stop.keyCode), modifiers: stop.carbonModifiers,
                            down: { [weak self] in self?.state.stop() }, up: {})
-            if s.registered { stopHotkey = s } else { taken.append(stop.display) }
+            if s.registered { stopHotkey = s } else { taken.append(stop) }
         }
         // The open shortcut: refused when it is the talk or stop shortcut, or
         // one macOS holds itself; said so in Settings and onboarding.
@@ -300,9 +323,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
         state.openShortcutNote = openProblem
         let held = systemHolds(talk)
-        state.shortcutNote = !taken.isEmpty
-            ? "\(taken.joined(separator: " and ")) is already used by another app. Pick another shortcut."
-            : (held ? SystemShortcuts.note(talk) : nil)
+        state.shortcutNote = Self.takenNote(taken) ?? (held ? SystemShortcuts.note(talk) : nil)
+    }
+
+    static func takenNote(_ taken: [Shortcut]) -> Message? {
+        guard let first = taken.first else { return nil }
+        return taken.count == 1
+            ? Message("{shortcut} is already used by another app. Pick another shortcut.", ["shortcut": .message(first.shown)])
+            : Message("{shortcuts} are already used by other apps. Pick other shortcuts.",
+                      ["shortcuts": .list(taken.map { .message($0.shown) })])
     }
 
     func applicationWillTerminate(_ n: Notification) {
@@ -319,19 +348,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let activity = state.menuBarActivity
         b.image = StatusIcon.image(running: activity.isActive)
         let label = activity.displayLabel
-        let word = label == .idle ? "" : ", \(label.word)"
+        let name = Message("{parts}", ["parts": .commas([.text("Beypilot")] + (label == .idle ? [] : [.message(label.word)]))])
+        let hold: [String: Message.Value] = ["shortcut": .message(state.companion.talk.shown)]
+        b.userInterfaceLayoutDirection = .shown
         if state.status == .connected {
             item.length = NSStatusItem.variableLength
             b.imagePosition = .imageLeading
-            b.title = " " + state.menuBarTitle
-            b.toolTip = "\(state.sendingText). Hold \(state.companion.talk.display) to talk."
-            b.setAccessibilityLabel("Beypilot\(word). \(state.sendingText)")
+            b.title = " " + state.menuBarTitle.text
+            b.toolTip = Message.sentences([state.sendingText, Message("Hold {shortcut} to talk.", hold)]).text
+            b.setAccessibilityLabel(Message.sentences([name, state.sendingText]).text)
         } else {
             item.length = NSStatusItem.squareLength
             b.title = ""
             b.imagePosition = .imageOnly
-            b.toolTip = "Beypilot: hold \(state.companion.talk.display) to talk. Not sending anything."
-            b.setAccessibilityLabel("Beypilot\(word)")
+            b.toolTip = L("Beypilot: hold {shortcut} to talk. Not sending anything.", hold)
+            b.setAccessibilityLabel(name.text)
         }
     }
 
@@ -354,11 +385,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     /// Right-click (or Control-click) on the menu-bar icon.
     func statusMenu() -> NSMenu {
         let m = NSMenu()
+        m.userInterfaceLayoutDirection = .shown
         m.autoenablesItems = false
-        let settings = NSMenuItem(title: "Settings…", action: #selector(openSettingsWindow), keyEquivalent: ",")
+        let settings = NSMenuItem(title: L("Settings…"), action: #selector(openSettingsWindow), keyEquivalent: ",")
         settings.target = self
         m.addItem(settings)
-        m.addItem(withTitle: "Quit Beypilot", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        m.addItem(withTitle: L("Quit Beypilot"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         return m
     }
 
@@ -384,10 +416,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 }
 
 enum AppWindows {
+    static func title(_ name: String) -> Message {
+        switch name {
+        case "settings": return Message("Settings")
+        case "history": return Message("History")
+        case "disclosure": return Message("What Beypilot sends")
+        default: return Message(verbatim: "Beypilot")
+        }
+    }
+
     static func make(_ name: String, state: AppState, onboardingDone: @escaping () -> Void = {}) -> NSWindow {
         let view: AnyView
         var style: NSWindow.StyleMask = [.titled, .closable, .miniaturizable]
-        var title = "Beypilot"
         switch name {
         case "onboarding":
             // A first run picks up where it left off (a relaunch for Screen
@@ -400,22 +440,19 @@ enum AppWindows {
             style.insert(.fullSizeContentView)
         case "settings":
             view = AnyView(SettingsView(state: state))
-            title = "Settings"
             style.insert(.fullSizeContentView)
         case "history":
             view = AnyView(HistoryView(state: state))
-            title = "History"
             style.insert(.fullSizeContentView)
         case "disclosure":
             view = AnyView(DisclosureView(state: state, done: onboardingDone))
-            title = "What Beypilot sends"
         default:
             view = AnyView(PopoverView(state: state).background(.regularMaterial))
         }
         let host = NSHostingController(rootView: view)
         let w = NSWindow(contentViewController: host)
         w.styleMask = style
-        w.title = title
+        w.title = title(name).text
         if name == "onboarding" {
             w.titlebarAppearsTransparent = true
             w.titleVisibility = .hidden
@@ -519,7 +556,7 @@ final class Hotkey {
 let argv = CommandLine.arguments
 let app = NSApplication.shared
 if let i = argv.firstIndex(of: "--render-onboarding"), i + 1 < argv.count {
-    exit(MainActor.assumeIsolated { OnboardingRender.run(to: argv[i + 1]) } ? 0 : 1)
+    exit(MainActor.assumeIsolated { OnboardingRender.run(to: argv[i + 1], language: Shots.language(argv)) } ? 0 : 1)
 } else if let i = argv.firstIndex(of: "--shot"), i + 1 < argv.count {
     Shots.run(name: argv[i + 1], argv: argv)
 } else if let i = argv.firstIndex(of: "--self-test"), i + 1 < argv.count {

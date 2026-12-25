@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import BeypilotCore
+import BeypilotTestSupport
 
 /// A fresh install starts on the planner benchmark's best model for the first
 /// provider that works on this Mac (model_picks.json), and never on a model

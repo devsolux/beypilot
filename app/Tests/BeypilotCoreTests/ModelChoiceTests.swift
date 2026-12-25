@@ -1,5 +1,6 @@
 import Testing
 @testable import BeypilotCore
+import BeypilotTestSupport
 
 /// Regression: an install left on the Demo model planned and never acted, with
 /// one small line to say so, while a Codex CLI signed in with ChatGPT sat unused.

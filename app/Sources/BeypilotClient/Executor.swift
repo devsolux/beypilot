@@ -20,7 +20,7 @@ public struct ExecOutcome: Sendable {
     public var cursor: CGPoint?
     /// For the user only (client log, pill), never sent to the brain: may
     /// name other apps, e.g. "Blocked by Slack".
-    public var localNote: String?
+    public var localNote: Message?
     /// `point #N`: the element's frame now (global points), for the overlay.
     /// Local only, never sent.
     public var area: CGRect?
@@ -121,13 +121,13 @@ public final class Executor {
     /// error says just "blocked by another app's window", and the owner's name
     /// (kCGWindowOwnerName; "Window Server" for the menu bar) goes into the
     /// local note for the client log and the pill.
-    static func offTarget(app: String, blocker: StackedWindow?) -> (error: String, localNote: String?) {
+    static func offTarget(app: String, blocker: StackedWindow?) -> (error: String, localNote: Message?) {
         guard let blocker else {
             return ("off_target_window: that point is not on a visible part of \(app)'s windows (a gap or the border "
                 + "around them); aim inside a visible part of the app", nil)
         }
         let name = blocker.owner.flatMap { $0.isEmpty ? nil : $0 }
-        return ("off_target_window: blocked by another app's window", name.map { "Blocked by \($0)" } ?? "Blocked by another window")
+        return ("off_target_window: blocked by another app's window", name.map { Message("Blocked by {app}", ["app": .text($0)]) } ?? Message("Blocked by another window"))
     }
 
     /// The real pointer (Quartz points), where a press without a point lands.

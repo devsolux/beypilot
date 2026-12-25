@@ -12,7 +12,7 @@ final class SpeechModels: ObservableObject {
     @Published var available = true
     @Published var needsRuntime = false  // this brain has no local-stt extra: nothing to download into
     @Published private(set) var removing: String?  // the model being removed
-    @Published private(set) var removalErrors: [String: String] = [:]  // why the last remove failed, by model
+    @Published private(set) var removalErrors: [String: Message] = [:]  // why the last remove failed, by model
     private var process: Process?
     /// The brain's command line for `speech-model ...`; a fake tool in tests.
     var tool: ([String]) throws -> (executable: String, arguments: [String]) = {
@@ -119,25 +119,27 @@ struct SpeechRecognitionSection: View {
     @StateObject private var models = SpeechModels()
 
     var body: some View {
-        Section(header: FormHeader("Speech recognition")) {
-            Picker("Understand speech with", selection: $state.speechModel) {
-                Text("Cloud").tag("")
+        Section(header: FormHeader(L("Speech recognition"))) {
+            Picker(L("Understand speech with"), selection: $state.speechModel) {
+                Text(L("Cloud")).tag("")
                 ForEach(LocalSpeechModel.all.filter { models.state($0.id) == .ready || $0.id == state.speechModel }) {
-                    Text($0.name + " (on this Mac)").tag($0.id)
+                    Text(L("{model} (on this Mac)", ["model": .text($0.name)])).tag($0.id)
                 }
             }
             Text(note).font(T.callout).foregroundStyle(P.ink2)
         }
         .onAppear { models.refresh() }
-        Section(header: FormHeader("Models on this Mac")) {
+        Section(header: FormHeader(L("Models on this Mac"))) {
             if models.available {
                 if models.needsRuntime {
-                    Text("On-device speech is not part of this brain. Beypilot.dmg includes it; for a source install with Python 3.13 or 3.14, run in the Beypilot folder: make app")
+                    Text(L("On-device speech is not part of this brain. Beypilot.dmg includes it; for a source install with Python 3.13 or 3.14, run in the Beypilot folder: {command}",
+                           ["command": .code("make app")]))
                         .font(T.callout).foregroundStyle(P.ink2)
                 }
                 ForEach(LocalSpeechModel.all) { row($0) }
             } else {
-                Text("On-device speech needs Python 3.13 or 3.14. Install Python 3.13, delete the .venv folder in the Beypilot folder, then run: make app")
+                Text(L("On-device speech needs Python 3.13 or 3.14. Install Python 3.13, delete the {folder} folder in the Beypilot folder, then run: {command}",
+                       ["folder": .code(".venv"), "command": .code("make app")]))
                     .font(T.callout).foregroundStyle(P.ink2)
             }
         }
@@ -152,15 +154,15 @@ struct SpeechRecognitionSection: View {
                 switch models.state(m.id) {
                 case .checking, .unavailable: ProgressView().controlSize(.small)
                 case .missing, .failed:
-                    Button("Download") { models.install(m.id) { state.speechModel = m.id } }
+                    Button(L("Download")) { models.install(m.id) { state.speechModel = m.id } }
                         .disabled(models.working != nil || models.needsRuntime)
                 case .downloading(let p):
                     ProgressView(value: p).frame(width: 110)
-                    Text("\(Int(p * 100)) %").font(T.mono.monospacedDigit()).foregroundStyle(P.ink2)
-                    Button("Cancel") { models.cancel() }
+                    Text(formatPercent(p)).font(T.mono.monospacedDigit()).foregroundStyle(P.ink2)
+                    Button(L("Cancel")) { models.cancel() }
                 case .ready:
-                    if state.speechModel == m.id { Text("In use").font(T.caption).foregroundStyle(P.landed) }
-                    Button("Remove") {
+                    if state.speechModel == m.id { Text(L("In use")).font(T.caption).foregroundStyle(P.landed) }
+                    Button(L("Remove")) {
                         if state.speechModel == m.id { state.speechModel = "" }
                         models.remove(m.id)
                     }
@@ -173,9 +175,9 @@ struct SpeechRecognitionSection: View {
         }
     }
 
-    var note: String {
+    var note: Message {
         state.speechModel.isEmpty
-            ? "Your voice goes to a cloud service. Download a model below (from Hugging Face) to transcribe on this Mac instead, with no key."
-            : "Used for the talk keys. Your voice stays on this Mac; the text of what you say still goes to your model. Live mode stays off while a model here is in use, because it streams your voice to its model."
+            ? Message("Your voice goes to a cloud service. Download a model below (from Hugging Face) to transcribe on this Mac instead, with no key.")
+            : Message("Used for the talk keys. Your voice stays on this Mac; the text of what you say still goes to your model. Live mode stays off while a model here is in use, because it streams your voice to its model.")
     }
 }

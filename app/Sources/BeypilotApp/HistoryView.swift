@@ -1,4 +1,5 @@
 import BeypilotClient
+import BeypilotCore
 import SwiftUI
 
 /// History: tasks by day, each action with its six clocks
@@ -21,13 +22,13 @@ struct HistoryView: View {
         return term.isEmpty ? tasks : tasks.filter { $0.title.localizedCaseInsensitiveContains(term) }
     }
 
-    var groups: [(String, [TaskRecord])] {
+    var groups: [(Message, [TaskRecord])] {
         let cal = Calendar.current
         var today: [TaskRecord] = [], yesterday: [TaskRecord] = [], earlier: [TaskRecord] = []
         for t in filtered {
             if cal.isDateInToday(t.started) { today.append(t) } else if cal.isDateInYesterday(t.started) { yesterday.append(t) } else { earlier.append(t) }
         }
-        return [("Today", today), ("Yesterday", yesterday), ("Earlier", earlier)].filter { !$0.1.isEmpty }
+        return [(Message("Today"), today), (Message("Yesterday"), yesterday), (Message("Earlier"), earlier)].filter { !$0.1.isEmpty }
     }
 
     static func detailTask(from tasks: [TaskRecord], matching query: String, selection: String?) -> TaskRecord? {
@@ -38,26 +39,28 @@ struct HistoryView: View {
     var body: some View {
         NavigationSplitView {
             List(selection: $selection) {
-                ForEach(groups, id: \.0) { g in
-                    Section(g.0) {
+                ForEach(groups, id: \.0.key) { g in
+                    Section(g.0.text) {
                         ForEach(g.1) { t in row(t).tag(t.id) }
                     }
                 }
             }
-            .searchable(text: $query, placement: .sidebar, prompt: "Search tasks")
+            .searchable(text: $query, placement: .sidebar, prompt: Text(L("Search tasks")))
             .navigationSplitViewColumnWidth(230)
         } detail: {
             if let t = Self.detailTask(from: state.tasks, matching: query, selection: selection) {
                 detail(t)
             } else {
-                Text(Self.searchTerm(query).isEmpty ? "No tasks yet" : "No tasks match your search").font(T.body).foregroundStyle(P.ink2)
+                Text(Self.searchTerm(query).isEmpty ? Message("No tasks yet") : Message("No tasks match your search")).font(T.body).foregroundStyle(P.ink2)
             }
         }
+        .rebuiltForDirection(of: state.language)
         .tint(P.canopy)
         .frame(width: 780, height: 520)
         .onAppear {
             if selection == nil { selection = Self.detailTask(from: state.tasks, matching: query, selection: nil)?.id }
         }
+        .shownInAppLanguage(state)
     }
 
     func row(_ t: TaskRecord) -> some View {
@@ -65,7 +68,7 @@ struct HistoryView: View {
             StepGlyph(status: t.state == "active" ? .active : t.landed ? .done : .failed)
             VStack(alignment: .leading, spacing: 1) {
                 Text(t.title).font(T.body).lineLimit(1)
-                Text(t.started.formatted(date: .omitted, time: .shortened)).font(T.caption).foregroundStyle(P.ink3)
+                Text(formatTime(t.started)).font(T.caption).foregroundStyle(P.ink3)
             }
             Spacer()
             Text(formatDuration(t.duration)).font(T.mono.monospacedDigit()).foregroundStyle(P.ink3)
@@ -84,7 +87,7 @@ struct HistoryView: View {
                     Text(meta(t, waited: waited)).font(T.caption).foregroundStyle(P.ink2)
                 }
                 if !t.notes.isEmpty {
-                    Text(t.notes.joined(separator: " ")).font(T.body).foregroundStyle(P.ink2)
+                    Text(.sentences(t.notes.map { Message(english: $0) })).font(T.body).foregroundStyle(P.ink2)
                         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
                         .background(RoundedRectangle(cornerRadius: Theme.Radius.card).fill(P.surfaceSunken))
                 }
@@ -96,11 +99,11 @@ struct HistoryView: View {
                     }
                 }
                 HStack(spacing: 8) {
-                    Button("Replay in Dry-run") {
+                    Button(L("Replay in Dry-run")) {
                         state.mode = .dryRun
                         state.ask(t.title, replay: true)  // never remembered: the title may be model text
                     }.buttonStyle(SecondaryButton())
-                    Button("Copy log") {
+                    Button(L("Copy log")) {
                         let log = t.steps.map { "\($0.line)\t\(String(format: "%.2f s", $0.totalMs / 1000))" }.joined(separator: "\n")
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(log, forType: .string)
@@ -115,14 +118,22 @@ struct HistoryView: View {
 
     func meta(_ t: TaskRecord, waited: Double) -> String {
         let cal = Calendar.current
-        let day = cal.isDateInToday(t.started) ? "Today" : cal.isDateInYesterday(t.started) ? "Yesterday"
-            : t.started.formatted(.dateTime.day().month(.abbreviated))
-        var s = "\(day) \(t.started.formatted(date: .omitted, time: .shortened)) · \(t.mode.capitalized) · \(t.steps.count) actions · \(String(format: "%.1f s", t.duration))"
-        if waited > 0 { s += String(format: ", %.1f s of it waiting for you", waited / 1000) }
-        return s
+        let day = cal.isDateInToday(t.started) ? Message("Today") : cal.isDateInYesterday(t.started) ? Message("Yesterday")
+            : Message(verbatim: formatDay(t.started))
+        let took = formatSeconds(t.duration, places: 1)
+        let facts = [
+            L("{day} {time}", ["day": .message(day), "time": .text(formatTime(t.started))]),
+            (InputMode(rawValue: t.mode)?.title ?? Message(verbatim: t.mode)).text,
+            L("{n} actions", ["n": .int(t.steps.count)]),
+            waited > 0 ? L("{time}, {waited} of it waiting for you",
+                           ["time": .text(took), "waited": .text(formatSeconds(waited / 1000, places: 1))]) : took,
+        ]
+        return facts.map { Bidi.isolated($0, in: UIText.language) }.joined(separator: " · ")
     }
 
-    static let clockNames = ["See", "Send", "Think", "Act", "App", "Check"]
+    static var clockNames: [String] {
+        [L("See"), L("Send"), L("Think"), L("Act"), L("App"), L("Check")]
+    }
     static let clockColors: [Color] = [P.ink3, P.ink3.opacity(0.5), P.canopy, P.canopyHi.opacity(0.6), P.sky, P.sky.opacity(0.45)]
 
     var legend: some View {
@@ -135,7 +146,7 @@ struct HistoryView: View {
             }
             HStack(spacing: 4) {
                 Hatch().frame(width: 8, height: 8).clipShape(RoundedRectangle(cornerRadius: 2))
-                Text("Waited for you").font(T.caption).foregroundStyle(P.ink2)
+                Text(L("Waited for you")).font(T.caption).foregroundStyle(P.ink2)
             }
         }
         .accessibilityHidden(true)
@@ -145,10 +156,10 @@ struct HistoryView: View {
         let values = [s.see, s.send, s.think, s.act, s.app, s.check].map { $0 ?? 0 }
         let width: Double = 230
         return HStack(spacing: 10) {
-            Text("\(n)").font(T.mono).foregroundStyle(P.ink3).frame(width: 16, alignment: .leading)
+            Text(n.formatted(.number.locale(UIText.locale))).font(T.mono).foregroundStyle(P.ink3).frame(width: 16, alignment: .leading)
             VStack(alignment: .leading, spacing: 2) {
-                Text(s.line).font(T.mono).foregroundStyle(P.ink).lineLimit(1)
-                Text(s.text).font(T.caption).foregroundStyle(P.ink3).lineLimit(1)
+                Text(Bidi.leftToRight(s.line, in: UIText.language)).font(T.mono).foregroundStyle(P.ink).lineLimit(1)
+                Text(s.shownText).font(T.caption).foregroundStyle(P.ink3).lineLimit(1)
             }
             .frame(width: 170, alignment: .leading)
             Image(systemName: s.ok ? "checkmark" : "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(s.ok ? P.canopy : P.cutaway)
@@ -171,17 +182,22 @@ struct HistoryView: View {
                 }
                 .frame(width: width, height: 10, alignment: .leading)
                 if let waited = s.waitedMs, waited > 0 {
-                    Text(String(format: "waited %.1f s for you", waited / 1000)).font(.system(size: 9.5)).foregroundStyle(P.hold)
+                    Text(L("waited {time} for you", ["time": .text(formatSeconds(waited / 1000, places: 1))])).font(.system(size: 9.5)).foregroundStyle(P.hold)
                 }
             }
-            .help(zip(Self.clockNames, values).map { "\($0) \(Int($1)) ms" }.joined(separator: "  "))
+            .help(zip(Self.clockNames, values).map {
+                L("{clock} {n} ms", ["clock": .text($0), "n": .int(Int($1))])
+            }.joined(separator: "  "))
             Spacer()
-            Text(String(format: "%.2f s", s.totalMs / 1000)).font(T.monoStrong.monospacedDigit()).foregroundStyle(P.ink)
+            Text(formatSeconds(s.totalMs / 1000, places: 2)).font(T.monoStrong.monospacedDigit()).foregroundStyle(P.ink)
                 .fixedSize().frame(width: 58, alignment: .trailing)
         }
         .padding(.vertical, 9)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Action \(n), \(s.text), \(String(format: "%.1f", s.totalMs / 1000)) seconds: think \(Int(s.think ?? 0)) milliseconds, act \(Int(s.act ?? 0))")
+        .accessibilityLabel(L("Action {number}, {action}, {seconds} seconds: think {think} milliseconds, act {act}",
+                              ["number": .int(n), "action": .message(s.shownText),
+                               "seconds": .decimal(s.totalMs / 1000, places: 1),
+                               "think": .int(Int(s.think ?? 0)), "act": .int(Int(s.act ?? 0))]))
     }
 }
 

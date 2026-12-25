@@ -7,10 +7,22 @@ import Security
 
 /// One executed line and its six clocks (ms), for the popover and History.
 struct Step: Identifiable, Codable, Equatable {
-    enum Status: String, Codable { case done, active, waiting, todo, failed }
+    enum Status: String, Codable {
+        case done, active, waiting, todo, failed
+        /// What VoiceOver reads for the glyph.
+        var word: Message {
+            switch self {
+            case .done: return Message("done", context: "step")
+            case .active: return Message("active", context: "step")
+            case .waiting: return Message("waiting", context: "step")
+            case .todo: return Message("todo", context: "step")
+            case .failed: return Message("failed", context: "step")
+            }
+        }
+    }
     var id: String  // cmd_id
     var line: String
-    var text: String  // plain words: "Typed \"Jev\""
+    var text: String  // plain words, stored in English: "Typed \"Jev\""
     var status: Status
     var ok = true
     var via = ""
@@ -106,7 +118,7 @@ enum TaskBook {
     }
 }
 
-enum ConnectionStatus: Equatable { case off, connecting, connected, unreachable(String) }
+enum ConnectionStatus: Equatable { case off, connecting, connected, unreachable(Message) }
 
 /// The brain uses Listening between tasks even when the client microphone is closed.
 struct MenuBarActivity {
@@ -143,7 +155,7 @@ final class AppState: ObservableObject {
                 active.close()
                 session = nil
                 status = .off
-                cancelFirstLook("Stopped: the mode changed.")
+                cancelFirstLook(Message("Stopped: the mode changed."))
                 // Live sends no request that would reconnect: without a new
                 // session its open mic would stream to nothing.
                 if live { connect() }
@@ -285,6 +297,42 @@ final class AppState: ObservableObject {
         testVoice?.speak(text)
     }
 
+    // MARK: - Language of the app (Settings > General)
+
+    /// The saved choice: Automatic, or one language. Never the detected one.
+    @Published private(set) var languagePreference: LanguagePreference
+    /// The language on screen now: the choice, else the first of the Mac's
+    /// preferred languages the app has, else English.
+    @Published private(set) var language: UILanguage
+    /// Set when the last choice could not be saved.
+    @Published private(set) var languageNote: Message?
+    /// What every message is drawn with (`UIText.box`).
+    let words: LanguageBox
+    /// The Mac's preferred languages, most wanted first; replaced in tests.
+    var systemLanguages: () -> [String] = { LanguagePreference.systemLanguages() }
+    /// Menus and window titles are AppKit's: the app delegate writes them again.
+    var languageChanged: (() -> Void)?
+
+    /// A pick in Settings. It applies at once and is saved; Automatic removes
+    /// the saved choice and looks at the Mac's languages now.
+    func setLanguage(_ choice: LanguagePreference) {
+        languagePreference = choice
+        languageNote = choice.save(to: defaults) ? nil
+            : Message("Could not save the language. Beypilot keeps it until you quit.")
+        refreshLanguage()
+    }
+
+    /// At launch, and when the Mac's languages may have changed.
+    func refreshLanguage() {
+        let now = languagePreference.effective(preferred: systemLanguages())
+        let locale = now.locale()
+        guard now != words.now.language || locale != words.now.locale || now != language else { return }
+        words.show(now, locale: locale)
+        language = now
+        overlay.model.objectWillChange.send()
+        languageChanged?()
+    }
+
     /// Opens onboarding again (Settings > General). Set by the app delegate.
     var runOnboarding: () -> Void = {}
 
@@ -301,17 +349,17 @@ final class AppState: ObservableObject {
     /// Set by the app delegate: re-register the global shortcuts.
     var shortcutsChanged: (() -> Void)?
     /// A shortcut another app or macOS already holds, in plain words.
-    @Published var shortcutNote: String?
+    @Published var shortcutNote: Message?
     /// Why the open shortcut does not work on this Mac (set when shortcuts
     /// are registered); nil when it works. Settings and onboarding show it.
-    @Published var openShortcutNote: String?
+    @Published var openShortcutNote: Message?
     /// The open shortcut, only when it works on this Mac.
     var workingOpenShortcut: Shortcut? { openShortcutNote == nil ? companion.open : nil }
     /// Set on the launch where a saved ⌃Space was changed to ⌃⇧Space.
-    @Published var talkMovedNote: String?
+    @Published var talkMovedNote: Message?
     /// The latest answer Beypilot gave in words (Copy / Insert).
-    @Published var answer: String?
-    @Published var answerNote: String?
+    @Published var answer: Message?
+    @Published var answerNote: Message?
     /// The card holds what went wrong (an error, a lost connection), not an
     /// answer: it says so and offers no Insert.
     @Published var answerIsProblem = false
@@ -331,7 +379,7 @@ final class AppState: ObservableObject {
     @Published var draft = ""
     @Published var listening = false
     @Published var live = false
-    @Published var liveDetail: String?
+    @Published var liveDetail: Message?
     /// The model that transcribes on this Mac (LocalSpeechModel id); "" = in the cloud.
     @Published var speechModel: String {
         didSet {
@@ -343,7 +391,7 @@ final class AppState: ObservableObject {
     }
     @Published var liveProvider: String { didSet { defaults.set(liveProvider, forKey: "liveProvider") } }
     /// One line about the brain: who runs it, or what went wrong, in plain words.
-    @Published var brainNote: String?
+    @Published var brainNote: Message?
     /// "Use my ChatGPT plan": is the user's Codex CLI there and signed in (category only).
     @Published var chatgptSignIn: ChatGPTPlan.SignIn = .unchecked
     /// Onboarding's "Signed in on this Mac": each agent CLI's own status check (category only).
@@ -366,7 +414,7 @@ final class AppState: ObservableObject {
     var firstLookTaskID: String?
     var firstLookStarted: TimeInterval?
 
-    enum DemoState: Equatable { case idle, running, done(planned: Int, said: String), failed(String) }
+    enum DemoState: Equatable { case idle, running, done(planned: Int, said: String), failed(Message) }
 
     let defaults: UserDefaults
     let overlay = OverlayController()
@@ -430,7 +478,7 @@ final class AppState: ObservableObject {
     private var stopAudioWatch: (() -> Void)?
     private var audioGeneration = 0
     private var audioWarningShowing = false
-    static let noAudioWarning = "No microphone audio"
+    static let noAudioWarning = Message("No microphone audio")
     var confirmStarted: [String: Date] = [:]
     /// The brain session task and command ids belong to (set on connect).
     var brainSession: String?
@@ -445,6 +493,9 @@ final class AppState: ObservableObject {
         self.microphones = microphones
         self.mic = mic
         let d = store
+        words = UIText.box
+        language = UIText.language
+        languagePreference = LanguagePreference.load(from: d)
         // Not ⌃Space on a Mac where macOS switches the input source on it: the
         // default, and a saved ⌃Space once (the popover says so). Sample and
         // self-test settings keep the plain default.
@@ -593,7 +644,7 @@ final class AppState: ObservableObject {
         Disclosure.notesRecipient(provider: provider, model: model, localBaseURL: localBaseURL)
     }
 
-    var disclosureText: String {
+    var disclosureText: Message {
         Disclosure.firstRun(recipients: shownRecipients, voiceLocal: voiceStaysLocal, memoryOn: companion.memoryEnabled)
     }
 
@@ -605,7 +656,7 @@ final class AppState: ObservableObject {
     }
 
     /// The streaming indicator line, while connected.
-    var sendingText: String {
+    var sendingText: Message {
         Disclosure.indicator(capture: captureMode, targetApp: sharedApp, recipients: recipients(includeLive: live),
                              active: menuBarActivity.isActive, voiceLocal: voiceStaysLocal)
     }
@@ -640,11 +691,11 @@ final class AppState: ObservableObject {
 
     /// Shown under the disclosure when it comes back: the companies added
     /// since the user last agreed (nil on the first run).
-    var disclosureNewLine: String? {
+    var disclosureNewLine: Message? {
         consent.accepted == nil ? nil : Disclosure.newRecipientsLine(consent.unaccepted(shownRecipients))
     }
 
-    var menuBarTitle: String {
+    var menuBarTitle: Message {
         Disclosure.menuBarTitle(capture: captureMode, targetApp: sharedApp, recipients: recipients(includeLive: live),
                                 active: menuBarActivity.isActive)
     }
@@ -662,7 +713,7 @@ final class AppState: ObservableObject {
     }
 
     /// What to say when the app uses a brain it did not start.
-    var externalBrainNote: String {
+    var externalBrainNote: Message {
         let account = BrainLaunch.provider(named: provider).keyAccount
         return BrainLaunch.externalBrainNote(brainURL: brainURL, provider: provider,
                                              keySaved: account.map { KeychainStore.has(account: $0) } ?? false)
@@ -693,14 +744,14 @@ final class AppState: ObservableObject {
         let key = account.map { keyIsSaved($0) ? "saved" : "missing" } ?? "not-needed"
         recordReadiness(InputReadiness.Status(checkedAt: Date(), appPath: Bundle.main.bundlePath,
                                               permissions: permissions ?? currentPermissions(), provider: provider,
-                                              modelKey: key, talkShortcutProblem: shortcutNote))
+                                              modelKey: key, talkShortcutProblem: shortcutNote?.english))
     }
 
     /// Plain-words check before a real run: does the picked provider have a key?
-    var missingKey: String? {
+    var missingKey: Message? {
         let p = BrainLaunch.provider(named: provider)
         guard let account = p.keyAccount, !KeychainStore.has(account: account) else { return nil }
-        return "\(p.name) needs a key. Paste it in Settings > Models."
+        return Message("{provider} needs a key. Paste it in Settings > Models.", ["provider": .text(p.name)])
     }
 
     var current: TaskRecord? { tasks.first { $0.state == "active" } }
@@ -731,7 +782,8 @@ final class AppState: ObservableObject {
             return
         }
         guard let url = BrainLaunch.sessionURL(brainURL) else {
-            let why = "Enter a valid ws:// or wss:// address in Settings > Brain."
+            let why = Message("Enter a valid {plain} or {secure} address in Settings > Brain.",
+                              ["plain": .code("ws://"), "secure": .code("wss://")])
             status = .unreachable(why)
             brainNote = why
             failPending(why)
@@ -741,7 +793,7 @@ final class AppState: ObservableObject {
         if firstLook, !OnboardingFlow.firstLookAllowed(autoStartBrain: autoStartBrain, brainURL: url.absoluteString,
                                                        sessionOpen: false) {
             status = .off
-            failPending("The first look needs Beypilot to start its own brain on this Mac (Settings > Brain).")
+            failPending(Message("The first look needs Beypilot to start its own brain on this Mac (Settings > Brain)."))
             return
         }
         status = .connecting
@@ -750,7 +802,7 @@ final class AppState: ObservableObject {
             openSession(at: url)
             return
         }
-        brainNote = brain.running ? nil : "Starting the brain"
+        brainNote = brain.running ? nil : Message("Starting the brain")
         ensureBrain(url.absoluteString) { [weak self] outcome in
             // A newer connect() owns the session now; this completion is stale.
             guard let self, self.connectionAttempt == attempt else { return }
@@ -801,7 +853,7 @@ final class AppState: ObservableObject {
     private func endLiveWithoutSession() {
         guard live else { return }
         endLive(notify: false)
-        overlay.model.showError("No brain to talk to: Live is off")
+        overlay.model.showError(Message("No brain to talk to: Live is off"))
     }
 
     /// A key or the model changed: restart the brain we started so it picks them up.
@@ -855,7 +907,7 @@ final class AppState: ObservableObject {
         applyBrainSettings()
     }
 
-    func failPending(_ why: String) {
+    func failPending(_ why: Message) {
         pendingText.removeAll()
         if firstLook {
             firstLookState = .failed(why)
@@ -978,7 +1030,10 @@ final class AppState: ObservableObject {
         }
         s.events.liveState = { [weak self, weak s] l in
             guard let self, let s, self.session === s else { return }
-            self.liveDetail = l.error ?? l.provider.map { "\($0.split(separator: ":").last ?? "") · \(Int((l.fps ?? 1).rounded())) fps" }
+            self.liveDetail = l.error.map { Message(english: $0) } ?? l.provider.map {
+                Message("{model} · {n} fps", ["model": .code(String($0.split(separator: ":").last ?? "")),
+                                              "n": .int(Int((l.fps ?? 1).rounded()))])
+            }
             if !l.on && self.live { self.endLive(notify: false) }
         }
         s.events.say = { [weak self] text in
@@ -1041,7 +1096,7 @@ final class AppState: ObservableObject {
     /// the picked model, or the scripted Demo model when no key is set.
     func runDemo() {
         if let missing = missingKey {
-            demo = .failed(missing + " Or go back and pick the Demo model.")
+            demo = .failed(.sentences([missing, Message("Or go back and pick the Demo model.")]))
             return
         }
         demo = .running
@@ -1137,7 +1192,7 @@ final class AppState: ObservableObject {
             guard t.task_id == firstLookTaskID, t.state == "done" || t.state == "stopped" else { return }
             firstLookMS = firstLookStarted.map { Int(((audioClock() - $0) * 1000).rounded()) }
             firstLookState = t.state == "done" ? .done(planned: 0, said: "")
-                : .failed(t.notes?.last ?? "The first look stopped before it finished.")
+                : .failed(t.notes?.last.map { Message(english: $0) } ?? Message("The first look stopped before it finished."))
             endFirstLook()
             return
         }
@@ -1147,7 +1202,7 @@ final class AppState: ObservableObject {
         let key = TaskBook.run(session: brainSession, task: t.task_id)
         let planned = tasks.first { $0.run == key }?.steps.count ?? 0
         demo = t.state == "done" ? .done(planned: planned, said: demoSaid)
-            : .failed(t.notes?.last ?? "The dry run stopped before it finished.")
+            : .failed(t.notes?.last.map { Message(english: $0) } ?? Message("The dry run stopped before it finished."))
         forcedMode = nil
         connect()
     }
@@ -1155,11 +1210,11 @@ final class AppState: ObservableObject {
     func stop() {
         pendingText.removeAll()  // a request still waiting for the brain is dropped too
         session?.userStop()
-        cancelFirstLook("Stopped before it finished.")
+        cancelFirstLook(Message("Stopped before it finished."))
     }
 
     /// Ends a first look that did not finish (Stop, a mode change).
-    func cancelFirstLook(_ why: String) {
+    func cancelFirstLook(_ why: Message) {
         guard firstLook else { return }
         firstLookState = .failed(why)
         endFirstLook()
@@ -1225,7 +1280,7 @@ final class AppState: ObservableObject {
     /// the agent's own Thinking or Working.
     private var pillShowsMicState: Bool {
         let m = overlay.model
-        return m.state == .idle || m.state == .listening || (m.state == .error && m.labelText == Self.noAudioWarning)
+        return m.state == .idle || m.state == .listening || (m.state == .error && m.label == Self.noAudioWarning)
     }
 
     private func clearAudioWarning() {
@@ -1239,8 +1294,8 @@ final class AppState: ObservableObject {
     /// No PCM for this long (the warning came at `MicrophoneAudioWatch`'s
     /// 2 s, then 10 s more): the capture is stopped, with a clear message.
     static let micStopAfter: TimeInterval = MicrophoneAudioWatch.defaultTimeout + 10
-    static let liveMicStopped = "Microphone stopped: Live is off"
-    static let talkMicStopped = "Microphone stopped: no sound"
+    static let liveMicStopped = Message("Microphone stopped: Live is off")
+    static let talkMicStopped = Message("Microphone stopped: no sound")
 
     /// Called while capture is active: warns once no PCM arrived for the
     /// watchdog's timeout, keeps the warning on the pill while the stall goes
@@ -1268,7 +1323,7 @@ final class AppState: ObservableObject {
         // answer the pending confirmation no. Once the pill is free, the next
         // check shows it (audioWarningShowing is set either way).
         if stalled { audioWarningShowing = true }
-        if audioWarningShowing, stalledFor != nil, pillShowsMicState, overlay.model.labelText != Self.noAudioWarning {
+        if audioWarningShowing, stalledFor != nil, pillShowsMicState, overlay.model.label != Self.noAudioWarning {
             overlay.model.showError(Self.noAudioWarning)
         }
     }
@@ -1300,11 +1355,11 @@ final class AppState: ObservableObject {
         beginAudioCapture(requiresLive: true)
         do { try mic.start() } catch {
             endAudioCapture()
-            overlay.model.showError("Microphone unavailable")
+            overlay.model.showError(Message("Microphone unavailable"))
             return
         }
         live = true
-        liveDetail = "Starting"
+        liveDetail = Message("Starting")
         if let session, status == .connected { session.startLive(provider: LiveProviders.forApp(liveProvider)) } else if status != .connecting { connect() }
         overlay.model.set(state: .listening)
     }
@@ -1341,7 +1396,7 @@ final class AppState: ObservableObject {
             overlay.model.set(state: .listening)
         } catch {
             endAudioCapture()
-            overlay.model.showError("Microphone unavailable")
+            overlay.model.showError(Message("Microphone unavailable"))
         }
     }
 
@@ -1365,16 +1420,15 @@ final class AppState: ObservableObject {
     func showAnswer(_ text: String) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty, forcedMode == nil else { return }  // the first-run dry run shows its own result
-        answer = t
+        answer = Message(verbatim: t)
         answerNote = nil
         answerIsProblem = false
     }
 
     /// What went wrong, in full, in the answer card ("What happened").
-    func showProblem(_ text: String) {
-        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty else { return }
-        answer = t
+    func showProblem(_ problem: Message) {
+        guard !problem.isEmpty else { return }
+        answer = problem
         answerNote = nil
         answerIsProblem = true
     }
@@ -1390,7 +1444,7 @@ final class AppState: ObservableObject {
     /// The connection dropped: say so, and try again by itself on the
     /// policy's schedule. After the last try it says it gave up, and the
     /// next request (or Settings) tries again.
-    func recover(after why: String) {
+    func recover(after why: Message) {
         guard disclosureAccepted else {
             reconnectAttempt = 0
             return
@@ -1417,7 +1471,7 @@ final class AppState: ObservableObject {
 
     func copyAnswer() {
         guard let answer else { return }
-        answerNote = AnswerActions.copy(answer, to: pasteboard) ? "Copied" : "Could not copy"
+        answerNote = AnswerActions.copy(answer.text, to: pasteboard) ? Message("Copied") : Message("Could not copy")
     }
 
     /// Type the answer into the focused field of the app the user was in.
@@ -1427,14 +1481,14 @@ final class AppState: ObservableObject {
     func insertAnswer(after delay: TimeInterval = 0.35) {
         guard let answer else { return }
         guard let session, status == .connected else {
-            answerNote = "Not connected to the brain."
+            answerNote = Message("Not connected to the brain.")
             return
         }
         NSApp.deactivate()
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             guard let self, self.session === session else { return }
-            self.insertPending = session.insertAnswer(answer)
-            self.answerNote = self.insertPending ? "Inserting" : "Nothing to insert"
+            self.insertPending = session.insertAnswer(answer.text)
+            self.answerNote = self.insertPending ? Message("Inserting") : Message("Nothing to insert")
         }
     }
 
@@ -1444,7 +1498,8 @@ final class AppState: ObservableObject {
     func insertFinished(ok: Bool, dryRun: Bool) {
         guard insertPending else { return }
         insertPending = false
-        answerNote = !ok ? "Insert did not run" : dryRun ? "Dry run: planned, nothing typed" : "Inserted"
+        answerNote = !ok ? Message("Insert did not run")
+            : dryRun ? Message("Dry run: planned, nothing typed") : Message("Inserted")
     }
 
     /// Task ids of this session already in memory (ids restart per brain session).
@@ -1483,7 +1538,7 @@ final class AppState: ObservableObject {
     }
 
     func commandDone(_ c: WireCommand, _ out: ExecOutcome) {
-        var s = Step(id: c.cmd_id, line: c.line, text: Step.words(for: c.line), status: out.ok ? .done : .failed, ok: out.ok, via: out.via)
+        var s = Step(id: c.cmd_id, line: c.line, text: Step.words(for: c.line).english, status: out.ok ? .done : .failed, ok: out.ok, via: out.via)
         if let w = confirmStarted.removeValue(forKey: c.cmd_id) { s.waitedMs = Date().timeIntervalSince(w) * 1000 }
         TaskBook.record(s, session: brainSession, in: &tasks)
     }
@@ -1501,29 +1556,37 @@ final class AppState: ObservableObject {
 }
 
 extension Step {
+    /// `text` in the language shown. History keeps English: a step whose
+    /// words still follow from its line is translated, any other text (the
+    /// model's, or an older version's) shows as it was written.
+    var shownText: Message {
+        let words = Step.words(for: line)
+        return words.english == text ? words : Message(verbatim: text)
+    }
+
     /// Plain words for a command line ("click 712 116" -> "Clicked").
-    static func words(for line: String) -> String {
-        guard let c = CommandParser.parse(line)?.command else { return line }
+    static func words(for line: String) -> Message {
+        guard let c = CommandParser.parse(line)?.command else { return Message(verbatim: line) }
         switch c {
-        case .type(let t): return "Typed \"\(t)\""
-        case .click: return "Clicked"
-        case .double: return "Double-clicked"
-        case .press(let k): return "Pressed \(k.joined(separator: "+"))"
-        case .scroll: return "Scrolled"
-        case .drag: return "Dragged"
-        case .move: return "Moved"
-        case .wait(let ms): return "Waited \(ms) ms"
-        case .say(let t): return "Said \"\(t)\""
-        case .done(let t): return t.isEmpty ? "Done" : t
-        case .inspect: return "Looked closer"
-        case .pressElement: return "Pressed"
-        case .typeElement(_, let t): return "Typed \"\(t)\""
-        case .focusElement: return "Focused"
-        case .open(let name): return "Opened \(name)"
-        case .pointAt(_, _, let l), .pointElement(_, let l): return l.isEmpty ? "Pointed" : "Pointed at \"\(l)\""
+        case .type(let t), .typeElement(_, let t): return Message("Typed \"{text}\"", ["text": .text(t)])
+        case .click: return Message("Clicked")
+        case .double: return Message("Double-clicked")
+        case .press(let k): return Message("Pressed {keys}", ["keys": .code(k.joined(separator: "+"))])
+        case .scroll: return Message("Scrolled")
+        case .drag: return Message("Dragged")
+        case .move: return Message("Moved")
+        case .wait(let ms): return Message("Waited {ms} ms", ["ms": .code(String(ms))])
+        case .say(let t): return Message("Said \"{text}\"", ["text": .text(t)])
+        case .done(let t): return t.isEmpty ? Message("Done") : Message(verbatim: t)
+        case .inspect: return Message("Looked closer")
+        case .pressElement: return Message("Pressed")
+        case .focusElement: return Message("Focused")
+        case .open(let name): return Message("Opened {name}", ["name": .text(name)])
+        case .pointAt(_, _, let l), .pointElement(_, let l):
+            return l.isEmpty ? Message("Pointed") : Message("Pointed at \"{label}\"", ["label": .text(l)])
         case .draw(let d): return DrawWords.done(d)
-        case .clearInk: return "Cleared the drawings"
-        default: return line
+        case .clearInk: return Message("Cleared the drawings")
+        default: return Message(verbatim: line)
         }
     }
 }

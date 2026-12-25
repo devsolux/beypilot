@@ -25,13 +25,13 @@ public enum KeyCheck {
         /// Whether to save without asking again.
         public var saves: Bool { self == .valid || self == .limited || self == .notVerified }
 
-        public var message: String {
+        public var message: Message {
             switch self {
-            case .valid: return "Key checked and saved in the Keychain."
-            case .limited: return "Key accepted and saved, but the company says it is over its limit or out of credit."
-            case .refused: return "The company refused this key. Check it and paste it again."
-            case .unreachable: return "Could not check the key (no connection?). Save it anyway, or try again."
-            case .notVerified: return "Saved in the Keychain, not verified: your custom base URL could not confirm the key."
+            case .valid: return Message("Key checked and saved in the Keychain.")
+            case .limited: return Message("Key accepted and saved, but the company says it is over its limit or out of credit.")
+            case .refused: return Message("The company refused this key. Check it and paste it again.")
+            case .unreachable: return Message("Could not check the key (no connection?). Save it anyway, or try again.")
+            case .notVerified: return Message("Saved in the Keychain, not verified: your custom base URL could not confirm the key.")
             }
         }
     }

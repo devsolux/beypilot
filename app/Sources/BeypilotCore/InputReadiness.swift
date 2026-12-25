@@ -57,40 +57,34 @@ public enum InputReadiness {
         /// Stable name, also written to the status file `beypilot-client doctor` reads.
         public let id: String
         /// Short, for the companion (40 characters at most).
-        public let short: String
+        public let short: Message
         /// What is missing and how to fix it.
-        public let full: String
+        public let full: Message
     }
 
-    static let settings = "System Settings > Privacy & Security"
-
     public static func screenRecording() -> Problem {
-        Problem(id: "screen-recording", short: "Allow Screen Recording for Beypilot",
-                full: "Beypilot cannot see the screen: Screen Recording is off for Beypilot. Open \(settings) > "
-                    + "Screen & System Audio Recording, turn on Beypilot (not your terminal), then quit and reopen Beypilot. "
-                    + "If it is already on, remove Beypilot with - and add this copy with +.")
+        Problem(id: "screen-recording", short: Message("Allow Screen Recording for Beypilot"),
+                full: Message("Beypilot cannot see the screen: Screen Recording is off for Beypilot. Open System Settings > Privacy & Security > Screen & System Audio Recording, turn on Beypilot (not your terminal), then quit and reopen Beypilot. If it is already on, remove Beypilot with - and add this copy with +."))
     }
 
     /// Settings note for a switch that is on in System Settings but does not
     /// hold for this copy of Beypilot: macOS keeps the grant of an older build
     /// (an update or a rebuild changes the signature). Nil when nothing is off.
-    public static func staleGrantNote(_ p: Permissions, controlName: String = ControlPermission.name()) -> String? {
-        var off: [String] = []
-        if !p.screenRecordingWorks { off.append("Screen Recording") }
-        if !p.accessibility { off.append(controlName) }
+    public static func staleGrantNote(_ p: Permissions, controlName: String = ControlPermission.name()) -> Message? {
+        var off: [Message.Value] = []
+        if !p.screenRecordingWorks { off.append(.message(Message("Screen Recording"))) }
+        if !p.accessibility { off.append(.message(ControlPermission.shown(controlName))) }
         guard !off.isEmpty else { return nil }
-        return "Already on for Beypilot in System Settings? macOS can keep the entry of an older copy after an "
-            + "update or a rebuild. In \(off.joined(separator: " and ")), select Beypilot, remove it with -, "
-            + "add this copy with +, then quit and reopen Beypilot."
+        return Message("Already on for Beypilot in System Settings? macOS can keep the entry of an older copy after an update or a rebuild. In {pages}, select Beypilot, remove it with -, add this copy with +, then quit and reopen Beypilot.",
+                       ["pages": .list(off)])
     }
 
     public static func accessibility(controlName: String = ControlPermission.name()) -> Problem {
         Problem(id: "accessibility",
-                short: controlName == "Accessibility" ? "Allow Accessibility for Beypilot" : "Allow Beypilot in Protection Override",
-                full: "Beypilot cannot read or use other apps: \(controlName) is off for Beypilot, so no screen is sent "
-                    + "and nothing is clicked or typed. Open \(settings) > \(controlName), turn on Beypilot "
-                    + "(not your terminal). If it is already on, turn it off and on again, or remove Beypilot with - "
-                    + "and add this copy with +.")
+                short: controlName == ControlPermission.accessibilityName
+                    ? Message("Allow Accessibility for Beypilot") : Message("Allow Beypilot in Protection Override"),
+                full: Message("Beypilot cannot read or use other apps: {page} is off for Beypilot, so no screen is sent and nothing is clicked or typed. Open System Settings > Privacy & Security > {page}, turn on Beypilot (not your terminal). If it is already on, turn it off and on again, or remove Beypilot with - and add this copy with +.",
+                              ["page": .message(ControlPermission.shown(controlName))]))
     }
 
     public static func microphone(_ state: Microphone) -> Problem? {
@@ -98,13 +92,11 @@ public enum InputReadiness {
         case .allowed, .notAsked:
             return nil  // not asked yet: starting the mic asks macOS
         case .denied:
-            return Problem(id: "microphone", short: "Allow the microphone for Beypilot",
-                           full: "Beypilot cannot hear you: the microphone is off for Beypilot. Open \(settings) > "
-                               + "Microphone and turn on Beypilot, or type your request instead.")
+            return Problem(id: "microphone", short: Message("Allow the microphone for Beypilot"),
+                           full: Message("Beypilot cannot hear you: the microphone is off for Beypilot. Open System Settings > Privacy & Security > Microphone and turn on Beypilot, or type your request instead."))
         case .restricted:
-            return Problem(id: "microphone", short: "The microphone is blocked here",
-                           full: "Beypilot cannot hear you: the microphone is restricted on this Mac (by a profile "
-                               + "or Screen Time). Type your request instead.")
+            return Problem(id: "microphone", short: Message("The microphone is blocked here"),
+                           full: Message("Beypilot cannot hear you: the microphone is restricted on this Mac (by a profile or Screen Time). Type your request instead."))
         }
     }
 

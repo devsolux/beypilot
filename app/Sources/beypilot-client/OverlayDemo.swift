@@ -84,7 +84,7 @@ enum OverlayDemo {
         case "paused":
             at(0.6) { m.setLabel("Paused") }
         case "error":
-            at(0.6) { m.showError("Can't find Search") }
+            at(0.6) { m.showError(Message(verbatim: "Can't find Search")) }
         case "done":
             at(0.2) { m.fly(to: button); card.query = "Jev" }
             at(1.3) { card.result = "Results for Jev"; m.set(state: .done); m.say("Found Jev. One result.") }

@@ -236,23 +236,23 @@ public enum DrawColor {
 
 /// Words for the history list ("Drew a box \"Save\"").
 public enum DrawWords {
-    public static func done(_ d: DrawSpec) -> String {
-        let what: String
+    public static func done(_ d: DrawSpec) -> Message {
+        let what: Message
         switch d.shape {
-        case .box, .highlight: what = "Highlighted"
-        case .circle, .ellipse: what = "Circled"
-        case .line: what = "Drew a line"
-        case .arrow: what = "Drew an arrow"
-        case .stroke, .pen: what = "Drew"
-        case .marker: what = "Marked"
-        case .step: what = "Showed step \(d.step ?? 1)"
-        case .label, .text: what = "Labelled"
-        case .card: what = "Showed a note"
-        case .erase: return "Erased a drawing"
-        case .answer: return "Answered"
+        case .box, .highlight: what = Message("Highlighted")
+        case .circle, .ellipse: what = Message("Circled")
+        case .line: what = Message("Drew a line")
+        case .arrow: what = Message("Drew an arrow")
+        case .stroke, .pen: what = Message("Drew")
+        case .marker: what = Message("Marked")
+        case .step: what = Message("Showed step {n}", ["n": .int(d.step ?? 1)])
+        case .label, .text: what = Message("Labelled")
+        case .card: return Message("Showed a note")
+        case .erase: return Message("Erased a drawing")
+        case .answer: return Message("Answered")
         }
-        guard let t = d.text, !t.isEmpty, d.shape != .card else { return what }
-        return "\(what) \"\(t.prefix(40))\""
+        guard let t = d.text, !t.isEmpty else { return what }
+        return Message("{action} \"{text}\"", ["action": .message(what), "text": .text(String(t.prefix(40)))])
     }
 }
 

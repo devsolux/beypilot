@@ -99,7 +99,7 @@ public struct GuideMark: Equatable, Sendable {
 public struct SessionEvents {
     public var log: (String) -> Void = { _ in }
     public var connected: (SessionCreated) -> Void = { _ in }
-    public var disconnected: (String) -> Void = { _ in }
+    public var disconnected: (Message) -> Void = { _ in }
     public var label: (LabelUpdated) -> Void = { _ in }
     public var task: (TaskUpdated) -> Void = { _ in }
     public var clock: (ClockReport) -> Void = { _ in }
@@ -291,7 +291,7 @@ public final class ClientSession {
             self.voice.play(m.payload)
         }
         connection.onClose = { [weak self] why in
-            self?.events.disconnected(why)
+            self?.events.disconnected(Message(english: why))
             self?.close()
         }
         // Connect only after the takeover tap is installed in drive mode.
@@ -307,7 +307,7 @@ public final class ClientSession {
             }
             if !t.start() {
                 if config.mode == .drive {
-                    events.disconnected("Drive requires Input Monitoring")
+                    events.disconnected(Message("Drive requires Input Monitoring"))
                     return
                 }
                 events.log("input tap unavailable; user takeover detection is off")
@@ -380,7 +380,7 @@ public final class ClientSession {
 
     /// How long the brain has to answer session.create.
     var createdTimeout: Double = 10
-    public static let noAnswer = "The brain did not answer in time, so nothing was sent to it."
+    public static let noAnswer = Message("The brain did not answer in time, so nothing was sent to it.")
 
     /// session.created arrived. The brain the app started must prove it holds
     /// the owner token first; anything else listening on its port gets no
@@ -389,7 +389,7 @@ public final class ClientSession {
         if let expected = expectedBrainProof {
             guard let proof = c.owner_proof, BrainLaunch.proofsMatch(proof, expected) else {
                 events.log("brain did not prove it is the one this app started; closing")
-                overlay?.model.showError("Another program answered as the brain")
+                overlay?.model.showError(Message("Another program answered as the brain"))
                 events.disconnected(Self.unverifiedBrain)
                 close()
                 return false
@@ -405,7 +405,7 @@ public final class ClientSession {
         return true
     }
 
-    public static let unverifiedBrain = "Another program is answering on the brain's port and could not prove it is the brain Beypilot started. Nothing was sent to it."
+    public static let unverifiedBrain = Message("Another program is answering on the brain's port and could not prove it is the brain Beypilot started. Nothing was sent to it.")
 
     /// A capturer for this session. A restart (Private mode retry) continues
     /// the numbering: the brain refuses a frame whose seq is not above the
@@ -432,7 +432,7 @@ public final class ClientSession {
                 self?.events.log(e)
                 if e.contains("target app exited") { self?.capturing = false }
                 if e == ScreenCapturer.needsAccessibility {
-                    self?.overlay?.model.showError("Allow Accessibility to share the screen")
+                    self?.overlay?.model.showError(Message("Allow Accessibility to share the screen"))
                     self?.events.error(ErrorEvent(code: "accessibility", message: e))
                 }
             }
@@ -459,7 +459,7 @@ public final class ClientSession {
     /// Starts a capturer. Replaceable in tests, which never capture.
     var beginCapture: (ScreenCapturer) async throws -> Void = { try await $0.start() }
 
-    private var lastCaptureFailure: String?
+    private var lastCaptureFailure: Message?
     /// How long to wait before capture that ended by itself is started again;
     /// doubled up to 16 s while that fails. Nil while capture works.
     var captureRetry: Double?
@@ -474,7 +474,7 @@ public final class ClientSession {
         if cause.domain == SCStreamErrorDomain, cause.code == SCStreamError.Code.userStopped.rawValue {
             capturing = true  // no retry by watchTargetApp either
             captureRetry = nil
-            reportCapture("Screen sharing stopped. Reconnect.")
+            reportCapture(Message("Screen sharing stopped. Reconnect."))
             return
         }
         capturing = false
@@ -495,9 +495,9 @@ public final class ClientSession {
     /// Seconds in one unit of `captureRetry`; shorter in tests.
     var captureRetryUnit = 1.0
 
-    private func reportCapture(_ message: String) {
+    private func reportCapture(_ message: Message) {
         overlay?.model.showError(message)
-        events.error(ErrorEvent(code: "capture_start", message: message))
+        events.error(ErrorEvent(code: "capture_start", message: message.english))
     }
 
     /// The socket can be healthy even when capture never produced a frame.
@@ -506,13 +506,13 @@ public final class ClientSession {
         guard capturer === source, !source.stopped else { return }
         capturing = false
         let cause = error as NSError
-        let message: String
+        let message: Message
         if !permitted {
-            message = "Check Screen Recording permission"
+            message = Message("Check Screen Recording permission")
         } else if cause.domain == "Beypilot", cause.code == 2 {
-            message = source.options.targetApp == nil ? "Choose an app to share" : "Show the shared app's window"
+            message = source.options.targetApp == nil ? Message("Choose an app to share") : Message("Show the shared app's window")
         } else {
-            message = "Screen capture failed. Try reconnecting."
+            message = Message("Screen capture failed. Try reconnecting.")
         }
         events.log("capture failed: \(cause.domain) (\(cause.code))")
         retryCapture()  // only when it had been running before
@@ -998,7 +998,7 @@ public final class ClientSession {
                 // Blocked, or allowed and then not sent after all (stale target,
                 // repeat guard): no click comes, so the Drop goes back now.
                 if s.outcome == "block" || s.withdrawn == true { overlay?.model.cancelPreview() }
-                if s.outcome == "block" { overlay?.model.showError(s.reason ?? "Blocked for safety") }  // showError fits it in 40
+                if s.outcome == "block" { overlay?.model.showError(s.reason.map { Message(english: $0) } ?? Message("Blocked for safety")) }
             }
         case EventType.confirmRequest:
             guard !takeoverPending else { return }
@@ -1019,7 +1019,7 @@ public final class ClientSession {
                 live = l.on ? l : nil
                 if !l.on { voice.flush() }
                 overlay?.model.set(state: l.on && config.sendsMicrophone ? .listening : .idle)
-                if let e = l.error { overlay?.model.showError(e) }
+                if let e = l.error { overlay?.model.showError(Message(english: e)) }
                 events.liveState(l)
             }
         case EventType.liveTranscript:
@@ -1439,8 +1439,8 @@ public final class ClientSession {
         // While the model may see Beypilot the pill can land in a frame, so
         // it then shows the error without the name.
         if let note = out.localNote {
-            events.log("cmd \(cmd.cmd_id): \(note)")
-            if let o = overlay { o.model.showError(o.visibleToCapture ? "Blocked by another app" : note) }
+            events.log("cmd \(cmd.cmd_id): \(note.english)")
+            if let o = overlay { o.model.showError(o.visibleToCapture ? Message("Blocked by another app") : note) }
         }
         events.commandDone(cmd, out)
         if !queue.isEmpty {
@@ -1457,7 +1457,7 @@ public final class ClientSession {
         case .killAll:
             halt(nack: .escape)
             stopped = true
-            overlay?.model.set(state: .paused, text: "Stopped")
+            overlay?.model.set(state: .paused, text: Message("Stopped"))
         }
     }
 

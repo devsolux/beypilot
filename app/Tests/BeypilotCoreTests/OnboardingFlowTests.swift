@@ -1,5 +1,6 @@
 import Testing
 @testable import BeypilotCore
+import BeypilotTestSupport
 
 private let noConsent = OnboardingFlow.Facts(consentCovered: false)
 private let consent = OnboardingFlow.Facts(consentCovered: true)

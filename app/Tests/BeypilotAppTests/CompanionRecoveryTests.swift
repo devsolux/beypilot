@@ -3,6 +3,7 @@ import Testing
 @testable import BeypilotClient
 @testable import BeypilotCore
 @testable import BeypilotApp
+import BeypilotTestSupport
 
 /// After a lost connection the companion recovers by itself: it says so in a
 /// few words (40 characters at most), the card has the whole reason, it

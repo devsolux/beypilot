@@ -15,7 +15,7 @@ public final class BrainProcess {
         case alreadyRunning  // someone else's brain answered; we use it as is
         case started
         case stopped  // stop() came before the brain answered: not a failure
-        case failed(String)  // plain words for the UI
+        case failed(Message)  // plain words for the UI
     }
 
     public private(set) var process: Process?
@@ -116,12 +116,12 @@ public final class BrainProcess {
 
     /// The brain URL's port is held by another program and our brain listens
     /// on the next free one: one sentence for Settings > Brain, else nil.
-    public var movedNote: String? {
+    public var movedNote: Message? {
         tokenLock.lock()
         defer { tokenLock.unlock() }
         guard running, let o = owner, o.port != o.requested else { return nil }
-        return "Port \(o.requested) is used by another program (not a Beypilot brain), so Beypilot's brain "
-            + "listens on \(o.port) this time."
+        return Message("Port {port} is used by another program (not a Beypilot brain), so Beypilot's brain listens on {other} this time.",
+                       ["port": .code(String(o.requested)), "other": .code(String(o.port))])
     }
 
     private func setOwner(_ value: (token: String, host: String, port: Int, requested: Int)?) {
@@ -274,7 +274,8 @@ public final class BrainProcess {
         do {
             try p.run()
         } catch {
-            return .failed("Could not start the brain (\(cmd.executable)): \(error.localizedDescription)")
+            return .failed(Message("Could not start the brain ({path}): {reason}",
+                                   ["path": .code(cmd.executable), "reason": .text(error.localizedDescription)]))
         }
         process = p
         setOwner((token, host, port, requested ?? port))

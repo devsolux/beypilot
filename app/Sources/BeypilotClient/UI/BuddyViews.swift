@@ -1,4 +1,5 @@
 import AppKit
+import BeypilotCore
 import SwiftUI
 
 /// The Drop: a circle (r 9, centre 16,16 in a 28 pt box) with a tangent point
@@ -110,6 +111,7 @@ public struct BuddyView: View {
             BuddyGlyph(state: state)
         }
         .frame(width: 28, height: 28)
+        .environment(\.layoutDirection, .leftToRight)  // the mark and its hotspot are never mirrored
         .compositingGroup()
         .shadow(color: glow.0, radius: glow.1, y: glow.2)
         .scaleEffect(1 + 0.035 * breath, anchor: UnitPoint(x: 16 / 28, y: 16 / 28))
@@ -165,7 +167,7 @@ public struct LabelPill: View {
                 .frame(width: 18, height: 18)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Stop task")
+            .accessibilityLabel(L("Stop task"))
         }
         .padding(.leading, 10)
         .padding(.trailing, 4)
@@ -173,7 +175,7 @@ public struct LabelPill: View {
         .floatingSurface(Capsule(), material: .ultraThinMaterial)
         .fixedSize()
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Beypilot, \(text)")
+        .accessibilityLabel(L("Beypilot, {state}", ["state": .text(text)]))
     }
 
     @ViewBuilder var labelText: some View {
@@ -221,18 +223,18 @@ public struct ConfirmPill: View {
                 Circle().trim(from: 0, to: total > 0 ? remaining / total : 0)
                     .stroke(Theme.Palette.hold, style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                Text("\(secs)").font(Theme.Typography.monoStrong).foregroundStyle(Theme.Palette.ink)
+                Text(secs.formatted(.number.locale(UIText.locale))).font(Theme.Typography.monoStrong).foregroundStyle(Theme.Palette.ink)
             }
             .frame(width: 22, height: 22)
             Text(summary).font(Theme.Typography.label).foregroundStyle(Theme.Palette.ink).lineLimit(1)
-            Text("in \(secs) s").font(Theme.Typography.callout.monospacedDigit()).foregroundStyle(Theme.Palette.ink2)
+            Text(L("in {n} s", ["n": .int(secs)])).font(Theme.Typography.callout.monospacedDigit()).foregroundStyle(Theme.Palette.ink2)
             Rectangle().fill(Theme.Palette.hairlineStrong).frame(width: 0.5, height: 18)
-            Button("Cancel", action: onCancel)
+            Button(L("Cancel"), action: onCancel)
                 .buttonStyle(PillTextButton(color: Theme.Palette.ink, filled: true))
                 .keyboardShortcut(.cancelAction)
             // No Return shortcut: a Return still on its way from the agent's
             // own typed line must never approve. Esc still cancels.
-            Button("Now") { onApprove(Self.buttonSource()) }
+            Button(L("Now")) { onApprove(Self.buttonSource()) }
                 .buttonStyle(PillTextButton(color: Theme.Palette.canopy, filled: false))
         }
         .padding(.leading, 6)
@@ -241,9 +243,9 @@ public struct ConfirmPill: View {
         .floatingSurface(Capsule(), material: .ultraThinMaterial)
         .fixedSize()
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Beypilot wants to \(summary.lowercased()) in \(secs) seconds")
-        .accessibilityAction(named: "Cancel", onCancel)
-        .accessibilityAction(named: "Do it now") { onApprove(.accessibility) }
+        .accessibilityLabel(BuddyModel.confirmWords(summary, seconds: secs))
+        .accessibilityAction(named: L("Cancel"), onCancel)
+        .accessibilityAction(named: L("Do it now")) { onApprove(.accessibility) }
     }
 
     /// A click, or a key on the focused button (full keyboard access).
@@ -309,6 +311,7 @@ public struct SpeechBubble: View {
         .lineLimit(4)
         .frame(maxWidth: 240 - 24, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
+        .environment(\.layoutDirection, .of(bubble.text))  // the tail's side is a place on screen, not a reading order
         .padding(.vertical, 9)
         .padding(.leading, 12 + (tailOnLeft ? 8 : 0))
         .padding(.trailing, 12 + (tailOnLeft ? 0 : 8))

@@ -217,6 +217,7 @@ struct DrawLayerContent: View {
         }
         .coordinateSpace(name: "draw")
         .frame(width: bounds.width, height: bounds.height, alignment: .topLeading)
+        .environment(\.layoutDirection, .leftToRight)  // drawings sit at points of the screen
     }
 }
 
@@ -417,12 +418,13 @@ struct NoteCard: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Beypilot note: \(text)")
+        .accessibilityLabel(L("Beypilot note: {text}", ["text": .text(text)]))
         .padding(.horizontal, 14)
         .padding(.vertical, 11)
         .overlay(alignment: .leading) {
             RoundedRectangle(cornerRadius: 2).fill(accent).frame(width: 3).padding(.vertical, 8).padding(.leading, 4)
         }
+        .environment(\.layoutDirection, .of(text))
         .floatingSurface(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
     }
 }
@@ -443,12 +445,12 @@ struct AnswerCard: View {
                 Text("Beypilot").font(Theme.Typography.caption).foregroundStyle(Theme.Palette.ink2)
                 Spacer()
                 // Plain SwiftUI taps (no AppKit buttons): the same in the panel and in offscreen renders.
-                CardButton(title: copied ? "Copied" : "Copy", symbol: copied ? "checkmark" : "doc.on.doc", help: "Copy the answer") {
+                CardButton(title: copied ? L("Copied") : L("Copy"), symbol: copied ? "checkmark" : "doc.on.doc", help: L("Copy the answer")) {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(AnswerBlock.plain(text), forType: .string)
                     copied = true
                 }
-                CardButton(title: nil, symbol: "xmark", help: "Dismiss the answer (Esc)", action: onClose)
+                CardButton(title: nil, symbol: "xmark", help: L("Dismiss the answer (Esc)"), action: onClose)
             }
             .padding(.horizontal, 14)
             .padding(.top, 10)
@@ -458,15 +460,18 @@ struct AnswerCard: View {
                 ScrollView(.vertical) { blocks }
             }
             .frame(maxHeight: DrawMetrics.answerMaxHeight - 40)
+            .environment(\.layoutDirection, .of(text))
         }
         .frame(width: DrawMetrics.answerWidth, alignment: .leading)
+        .environment(\.layoutDirection, .shown)
+        .environment(\.locale, UIText.locale)
         .floatingSurface(RoundedRectangle(cornerRadius: Theme.Radius.bubble, style: .continuous))
         .contentShape(Rectangle())
         .onTapGesture(perform: onClose)
         // Belt and braces with attributed(): no URL ever opens from the card.
         .environment(\.openURL, OpenURLAction { _ in .discarded })
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Beypilot's answer")
+        .accessibilityLabel(L("Beypilot's answer"))
     }
 
     var blocks: some View {
@@ -513,6 +518,7 @@ struct AnswerCard: View {
         case .code(let t):
             Text(t).font(Theme.Typography.mono).foregroundStyle(Theme.Palette.ink)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .environment(\.layoutDirection, .leftToRight)
                 .padding(8)
                 .background(RoundedRectangle(cornerRadius: 6).fill(Theme.Palette.surfaceSunken))
         case .rule:

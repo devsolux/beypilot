@@ -89,7 +89,9 @@ struct ModelPicksNote: View {
     var model: String?
     var picks: ModelPicks = .shared
 
-    var lines: [String] {
+    @Environment(\.locale) private var locale  // drawn again in a new language
+
+    var lines: [Message] {
         let p = BrainLaunch.provider(named: provider)
         guard !p.scripted, provider != "Local" || picks.providers["ollama"] != nil else { return [] }
         return picks.lines(vendor: p.vendor, providerName: p.name, model: model ?? p.defaultModel)
@@ -98,7 +100,7 @@ struct ModelPicksNote: View {
     var body: some View {
         if !lines.isEmpty {
             VStack(alignment: .leading, spacing: 2) {
-                ForEach(lines, id: \.self) { Text($0) }
+                ForEach(Array(lines.enumerated()), id: \.offset) { Text($1) }
             }
             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .combine)

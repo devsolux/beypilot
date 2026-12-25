@@ -93,7 +93,7 @@ enum SelfTest {
             result["demo"] = "done"
             result["planned_steps"] = planned
             result["said"] = said
-        case .failed(let why): result["demo"] = "failed: " + why
+        case .failed(let why): result["demo"] = "failed: " + why.english
         case .running: result["demo"] = "timed out"
         case .idle: result["demo"] = "never started"
         }

@@ -1006,7 +1006,7 @@ import Testing
         var answers: [(String, Bool)] = []
         m.onConfirm = { id, ok in answers.append((id, ok)) }
         m.requestConfirm(id: "c1", summary: "Press Send", countdown: 10)
-        m.showError("Brain disconnected")
+        m.showError(Message("Brain disconnected"))
         #expect(m.confirm == nil)
         #expect(answers.count == 1 && answers[0].0 == "c1" && answers[0].1 == false)
         // A user answer is sent once, not followed by a second "no".
@@ -1017,7 +1017,7 @@ import Testing
     }
 
     @Test func bubbleTypesOnThenFades() {
-        let b = BuddyModel.Bubble(text: "Found Jev. One result.", style: .say, start: 10)
+        let b = BuddyModel.Bubble("Found Jev. One result.", style: .say, start: 10)
         #expect(b.visible(at: 0) == 0)
         #expect(b.visible(at: 9.98) == 0)
         #expect(b.visible(at: 10.1) < b.text.count)

@@ -118,6 +118,9 @@ make_app() {
     # The benchmark's model picks (best overall, best value, best local per
     # provider), read by the app for its defaults and the Models page.
     cp ../src/beypilot/model_picks.json "$app/Contents/Resources/model_picks.json"
+    # What macOS itself shows for the app (why it asks for a permission), in
+    # the app's languages.
+    cp -R Resources/*.lproj "$app/Contents/Resources/"
     # The MIT License asks for its notice in every copy of the app.
     cp ../LICENSE "$app/Contents/Resources/LICENSE"
   fi

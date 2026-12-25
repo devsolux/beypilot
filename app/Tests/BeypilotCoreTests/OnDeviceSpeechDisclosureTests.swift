@@ -1,5 +1,6 @@
 import Testing
 @testable import BeypilotCore
+import BeypilotTestSupport
 
 /// The on-device speech fallback sends nothing, and the disclosure page says so.
 @Suite struct OnDeviceSpeechDisclosureTests {

@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import BeypilotClient
 @testable import BeypilotCore
+import BeypilotTestSupport
 
 /// The app and the brain it starts prove the owner token to each other
 /// without sending it. A program that answers on the brain's port without
@@ -74,7 +75,7 @@ import Testing
     @Test(arguments: [nil, "0" + String(repeating: "f", count: 63), "the brain's word"])
     func aBrainWithoutTheProofGetsNothing(proof: String?) {
         let (s, sent) = session(owner: true)
-        var why: String?
+        var why: Message?
         var ran = [String]()
         s.events.disconnected = { why = $0 }
         s.events.commandDone = { c, _ in ran.append(c.cmd_id) }
@@ -94,7 +95,7 @@ import Testing
 
     @Test func aProofFromAnotherNonceIsRefused() {
         let (s, _) = session(owner: true)
-        var why: String?
+        var why: Message?
         s.events.disconnected = { why = $0 }
         s.opened()
         let replayed = BrainLaunch.ownerProof(token: Self.token, role: .brain, nonce: String(repeating: "a", count: 64))
@@ -121,7 +122,7 @@ import Testing
 
     @MainActor @Test func aListenerThatNeverAnswersIsClosed() async throws {
         let (s, sent) = session(owner: true)
-        var why: String?
+        var why: Message?
         s.events.disconnected = { why = $0 }
         s.createdTimeout = 0.05
         s.opened()

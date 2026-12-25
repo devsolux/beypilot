@@ -658,7 +658,7 @@ import BeypilotCore
     @Test func eachHoldSaysWhyAndOnlyAFocusedPasswordFieldIsNamedAsOne() {
         let all: [SecureFieldMask.Hold] = [.focusedUnknown, .noBounds, .noAccess, .webFieldUnknown, .webPageTooLarge,
                                            .webPageHidden]
-        #expect(Set(all.map(\.overlayText)).count == all.count)
+        #expect(Set(all.map(\.overlayText.english)).count == all.count)
         for hold in all {
             #expect(hold.overlayText.contains("a password field") == (hold == .noBounds), "\(hold)")
         }

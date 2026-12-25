@@ -105,18 +105,18 @@ public final class MainAppLoginItem: LoginItemService {
 /// turns the Settings toggle on. The service is the source of truth.
 public final class LaunchAtLogin {
     let service: LoginItemService
-    public private(set) var lastError: String?
+    public private(set) var lastError: Message?
 
     public init(service: LoginItemService = MainAppLoginItem()) { self.service = service }
 
     public var isOn: Bool { service.state == .on || service.state == .needsApproval }
 
     /// One plain line for Settings, or nil when there is nothing to say.
-    public var note: String? {
+    public var note: Message? {
         if let lastError { return lastError }
         switch service.state {
-        case .needsApproval: return "Approve Beypilot in System Settings > General > Login Items."
-        case .unavailable: return "Available once Beypilot runs as an app from its bundle."
+        case .needsApproval: return Message("Approve Beypilot in System Settings > General > Login Items.")
+        case .unavailable: return Message("Available once Beypilot runs as an app from its bundle.")
         default: return nil
         }
     }
@@ -129,7 +129,7 @@ public final class LaunchAtLogin {
             if !on, isOn { try service.unregister() }
             return true
         } catch {
-            lastError = on ? "Could not turn on launch at login." : "Could not turn off launch at login."
+            lastError = on ? Message("Could not turn on launch at login.") : Message("Could not turn off launch at login.")
             return false
         }
     }

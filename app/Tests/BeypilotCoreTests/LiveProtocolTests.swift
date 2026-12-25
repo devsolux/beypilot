@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import BeypilotCore
+import BeypilotTestSupport
 
 @Suite struct LiveProtocolTests {
     func envelope(_ json: String) throws -> Envelope { try Envelope.decode(json) }

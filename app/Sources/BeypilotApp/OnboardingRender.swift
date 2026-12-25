@@ -102,7 +102,7 @@ enum OnboardingRender {
         s.consent = Disclosure.Consent(accepted: Set(s.recipients(includeLive: false)))
     }
 
-    static func run(to dir: String) -> Bool {
+    static func run(to dir: String, language: UILanguage = .en) -> Bool {
         KeychainStore.service = "com.devsolux.beypilot.onboarding-render"
         let app = NSApplication.shared
         app.setActivationPolicy(.prohibited)
@@ -115,6 +115,7 @@ enum OnboardingRender {
         HistoryStore.enabled = false
         defer { store.removePersistentDomain(forName: suite) }
         let state = AppState.shared
+        state.setLanguage(.fixed(language))
         var ok = true
         for shot in shots {
             for scheme in [ColorScheme.light, .dark] {

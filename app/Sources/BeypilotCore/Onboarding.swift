@@ -21,13 +21,13 @@ public enum OnboardingStep: Int, CaseIterable, Sendable, Comparable {
     public static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
 
     /// The short name of the page.
-    public var name: String {
+    public var name: Message {
         switch self {
-        case .agent: return "Agent"
-        case .share: return "What is sent"
-        case .permissions: return "Permissions"
-        case .voice: return "Voice"
-        case .practice: return "Practice"
+        case .agent: return Message("Agent")
+        case .share: return Message("What is sent")
+        case .permissions: return Message("Permissions")
+        case .voice: return Message("Voice")
+        case .practice: return Message("Practice")
         }
     }
 
@@ -65,11 +65,11 @@ public enum OnboardingStep: Int, CaseIterable, Sendable, Comparable {
 public enum OnboardingTab: Int, CaseIterable, Sendable {
     case agent, permissions, voice
 
-    public var name: String {
+    public var name: Message {
         switch self {
-        case .agent: return "Agent"
-        case .permissions: return "Permissions"
-        case .voice: return "Voice"
+        case .agent: return Message("Agent")
+        case .permissions: return Message("Permissions")
+        case .voice: return Message("Voice")
         }
     }
 
@@ -103,9 +103,9 @@ public struct OnboardingFlow: Equatable, Sendable {
     public static let tabCount = OnboardingTab.allCases.count
 
     /// "Step 2 of 3", or "Practice" after the three steps.
-    public var position: String {
-        guard let tab = step.tab else { return "Practice, optional" }
-        return "Step \(tab.number) of \(Self.tabCount)"
+    public var position: Message {
+        guard let tab = step.tab else { return Message("Practice, optional") }
+        return Message("Step {n} of {total}", ["n": .int(tab.number), "total": .int(Self.tabCount)])
     }
 
     public var canGoBack: Bool { step != .agent && !finished }

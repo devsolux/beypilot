@@ -3,6 +3,7 @@ import BeypilotClient
 import BeypilotCore
 import Testing
 @testable import BeypilotApp
+import BeypilotTestSupport
 
 private struct MicFailure: Error {}
 

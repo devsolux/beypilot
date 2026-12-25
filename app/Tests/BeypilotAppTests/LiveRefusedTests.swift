@@ -1,6 +1,7 @@
 import BeypilotCore
 import Testing
 @testable import BeypilotApp
+import BeypilotTestSupport
 
 /// #1237: Live is refused while the voice stays on this Mac, and the refusal
 /// names the setting that keeps it there. It used to name the "Voice stays on
@@ -16,7 +17,7 @@ import Testing
         state.setLive(true)
         #expect(!state.live && !state.wantsLive && !state.needsDisclosure)
         #expect(state.overlay.model.state == .error && state.answerIsProblem)
-        return (state.overlay.model.labelText, state.answer ?? "")
+        return (state.overlay.model.labelText, state.answer?.english ?? "")
     }
 
     @Test func aSpeechModelIsNamedInsteadOfTheSwitch() {
