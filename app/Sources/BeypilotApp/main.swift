@@ -466,6 +466,8 @@ enum AppWindows {
             view = AnyView(PopoverView(state: state).background(.regularMaterial))
         }
         let host = NSHostingController(rootView: view)
+        // The page draws under the title bar itself; the bar's height would be an empty strip below it.
+        if name == "onboarding" { host.safeAreaRegions = [] }
         let w = NSWindow(contentViewController: host)
         w.styleMask = style
         w.title = title(name).text
