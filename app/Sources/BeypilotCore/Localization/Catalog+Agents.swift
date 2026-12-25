@@ -165,13 +165,6 @@ extension Catalog {
             fr: "Fournisseur",
             ar: "المزوّد"),
         Entry(
-            "Provider and model",
-            de: "Anbieter und Modell",
-            tr: "Sağlayıcı ve model",
-            es: "Proveedor y modelo",
-            fr: "Fournisseur et modèle",
-            ar: "المزوّد والنموذج"),
-        Entry(
             "Model",
             de: "Modell",
             tr: "Model",

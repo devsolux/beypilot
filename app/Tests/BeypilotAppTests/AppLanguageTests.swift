@@ -152,8 +152,9 @@ import Testing
     @Test func settingsSwitchToArabicAndBackWhileEditing() throws {
         let mac = Mac(["en-US"])
         let state = mac.launch()
+        state.settingsPane = .models
         try UIText.$box.withValue(state.words) {
-            let w = window(SettingsView(state: state, pane: .models), CGSize(width: 700, height: 520))
+            let w = window(SettingsView(state: state), CGSize(width: 720, height: 560))
             defer { w.orderOut(nil) }
             var before = try keyField(w), right = false
             w.makeFirstResponder(before)

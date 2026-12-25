@@ -866,12 +866,12 @@ extension Catalog {
             fr: "Ou revenez en arrière et choisissez le modèle Démo.",
             ar: "أو ارجع واختر نموذج العرض."),
         Entry(
-            "The first look needs Beypilot to start its own brain on this Mac (Settings > Brain).",
-            de: "Für den ersten Blick muss Beypilot sein eigenes Gehirn auf diesem Mac starten (Einstellungen > Gehirn).",
-            tr: "İlk bakış için Beypilot'un bu Mac'te kendi beynini başlatması gerekir (Ayarlar > Beyin).",
-            es: "Para el primer vistazo, Beypilot debe iniciar su propio cerebro en este Mac (Ajustes > Cerebro).",
-            fr: "Pour ce premier aperçu, Beypilot doit démarrer son propre cerveau sur ce Mac (Réglages > Cerveau).",
-            ar: "تتطلب النظرة الأولى أن يبدأ Beypilot عقله الخاص على جهاز Mac هذا (الإعدادات > العقل)."),
+            "The first look needs Beypilot to start its own brain on this Mac (Settings > Models > Connection).",
+            de: "Für den ersten Blick muss Beypilot sein eigenes Gehirn auf diesem Mac starten (Einstellungen > Modelle > Verbindung).",
+            tr: "İlk bakış için Beypilot'un bu Mac'te kendi beynini başlatması gerekir (Ayarlar > Modeller > Bağlantı).",
+            es: "Para el primer vistazo, Beypilot debe iniciar su propio cerebro en este Mac (Ajustes > Modelos > Conexión).",
+            fr: "Pour ce premier aperçu, Beypilot doit démarrer son propre cerveau sur ce Mac (Réglages > Modèles > Connexion).",
+            ar: "تتطلب النظرة الأولى أن يبدأ Beypilot عقله الخاص على جهاز Mac هذا (الإعدادات > النماذج > الاتصال)."),
         Entry(
             "The first look stopped before it finished.",
             de: "Der erste Blick wurde gestoppt, bevor er fertig war.",

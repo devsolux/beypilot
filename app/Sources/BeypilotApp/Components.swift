@@ -25,13 +25,14 @@ struct Keycap: View {
             .font(T.mono)
             .foregroundStyle(P.ink2)
             .padding(.horizontal, 6)
-            .frame(height: 20)
-            .background(RoundedRectangle(cornerRadius: 5).fill(P.surface))
+            .frame(minWidth: 20, minHeight: 20)
+            .background(RoundedRectangle(cornerRadius: 5).fill(P.segment))
             .overlay(RoundedRectangle(cornerRadius: 5).stroke(lit ? P.canopy : P.hairlineStrong, lineWidth: lit ? 1.5 : 0.5))
     }
 }
 
-/// Dry-run | Background | Drive | Guide, styled like the mock (white selected segment on a sunken track).
+/// Dry-run | Background | Drive | Guide: a segmented control that can turn off
+/// one segment, which the system's cannot.
 struct ModeSegments: View {
     @Binding var mode: InputMode
     var driveAllowed: Bool
@@ -40,29 +41,31 @@ struct ModeSegments: View {
         HStack(spacing: 2) {
             ForEach(InputMode.allCases, id: \.self) { m in
                 let disabled = m == .drive && !driveAllowed
-                Button { if !disabled { mode = m } } label: {
+                Button { mode = m } label: {
                     Text(m.title)
                         .font(.system(size: 12, weight: mode == m ? .semibold : .regular))
                         .foregroundStyle(disabled ? P.ink3 : P.ink)
                         .lineLimit(1).fixedSize()  // the longest name takes the room it needs
+                        .padding(.horizontal, 6)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 24)
+                        .frame(height: 26)
                         .background {
                             if mode == m {
-                                RoundedRectangle(cornerRadius: Theme.Radius.segment).fill(P.surface)
-                                    .shadow(color: .black.opacity(0.08), radius: 1.5, y: 1)
+                                Capsule().fill(P.segment)
+                                    .shadow(color: .black.opacity(0.12), radius: 2, y: 1)
                             }
                         }
-                        .contentShape(Rectangle())
+                        .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
+                .disabled(disabled)
                 .help(disabled ? L("Turn on Allow Drive mode in Settings first") : m.note.text)
                 .accessibilityLabel(m.title.text)
                 .accessibilityAddTraits(mode == m ? .isSelected : [])
             }
         }
         .padding(2)
-        .background(RoundedRectangle(cornerRadius: 9).fill(P.surfaceSunken))
+        .background(Capsule().fill(P.card))
         .animation(Theme.Motion.snappy, value: mode)
     }
 }
@@ -86,7 +89,8 @@ extension InputMode {
     }
 }
 
-/// 16 pt status glyph for a step or task.
+/// 16 pt status glyph for a step or task. Its shape says the state; orange is
+/// only for the one in progress.
 struct StepGlyph: View {
     let status: Step.Status
     var time: Double = 0
@@ -94,8 +98,8 @@ struct StepGlyph: View {
         ZStack {
             switch status {
             case .done:
-                Circle().fill(P.canopySoft)
-                Image(systemName: "checkmark").font(.system(size: 7.5, weight: .bold)).foregroundStyle(P.canopy)
+                Circle().fill(P.landed.opacity(0.16))
+                Image(systemName: "checkmark").font(.system(size: 8, weight: .bold)).foregroundStyle(P.landedText)
             case .active:
                 Circle().fill(P.canopySoft)
                 Circle().fill(P.canopy).frame(width: 6, height: 6)
@@ -106,7 +110,7 @@ struct StepGlyph: View {
                 Circle().stroke(P.ink3, lineWidth: 1).padding(1.5)
             case .failed:
                 Circle().fill(P.cutaway.opacity(0.14))
-                Image(systemName: "xmark").font(.system(size: 7, weight: .bold)).foregroundStyle(P.cutaway)
+                Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).foregroundStyle(P.cutawayText)
             }
         }
         .frame(width: 16, height: 16)
@@ -116,74 +120,66 @@ struct StepGlyph: View {
 
 struct SectionHeader: View {
     let text: String
-    var trailing: AnyView? = nil
     var body: some View {
-        HStack {
-            Text(text).font(T.caption).foregroundStyle(P.ink3)
-            Spacer()
-            trailing
-        }
+        Text(text).font(T.caption).foregroundStyle(P.ink2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
-struct PrimaryButton: ButtonStyle {
+// The system's own buttons and switches: macOS gives them its current look,
+// the focus ring, and the answers to Increase Contrast and Reduce Transparency.
+
+/// The one most likely action of a view. White on `action` passes 4.5:1.
+struct PrimaryButton: PrimitiveButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 12.5, weight: .semibold))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 12)
-            .frame(height: 28)
-            .background(RoundedRectangle(cornerRadius: Theme.Radius.button)
-                .fill(LinearGradient(colors: [P.canopyHi, configuration.isPressed ? P.canopyDeep : P.canopy], startPoint: .top, endPoint: .bottom)))
-            .shadow(color: P.canopy.opacity(0.35), radius: 4, y: 2)
+        Button(configuration).buttonStyle(.borderedProminent).tint(P.action).controlSize(.large)
     }
 }
 
-struct SecondaryButton: ButtonStyle {
+struct SecondaryButton: PrimitiveButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 12.5, weight: .medium))
-            .foregroundStyle(P.ink)
-            .padding(.horizontal, 12)
-            .frame(height: 28)
-            .background(RoundedRectangle(cornerRadius: Theme.Radius.button).fill(P.surface))
-            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.button).stroke(P.hairlineStrong, lineWidth: 0.5))
-            .opacity(configuration.isPressed ? 0.7 : 1)
+        Button(configuration).buttonStyle(.bordered).controlSize(.regular)
     }
 }
 
+/// A quiet action in running text, in the accent tone so it reads as clickable.
 struct LinkButton: ButtonStyle {
-    var color: Color = P.ink2
+    @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(T.callout).foregroundStyle(color).opacity(configuration.isPressed ? 0.6 : 1)
+        configuration.label.font(T.callout.weight(.medium)).foregroundStyle(P.accentText)
+            .frame(minHeight: 20).contentShape(Rectangle())
+            .opacity(enabled ? (configuration.isPressed ? 0.6 : 1) : 0.45)
     }
 }
 
-/// Switch tinted Canopy in every window state (the system switch greys out
-/// in inactive windows, which reads as "off").
-struct CanopySwitch: ToggleStyle {
+/// A row of places to go (the bottom of the command box): symbol and word,
+/// with a quiet highlight under the pointer.
+struct BarButton: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration) }
+
+    private struct Face: View {
+        let configuration: Configuration
+        @ViewState private var hovering = false
+        var body: some View {
+            configuration.label.font(T.callout).foregroundStyle(hovering ? P.ink : P.ink2)
+                .padding(.horizontal, 8).frame(height: 28)
+                .background(Capsule().fill(hovering || configuration.isPressed ? P.card : .clear))
+                .contentShape(Capsule())
+                .onHover { hovering = $0 }
+        }
+    }
+}
+
+/// The switch of one row in a grouped form: small, so rows keep one height.
+struct FormSwitch: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {
-        HStack {
-            configuration.label
-            Spacer()
-            Button { configuration.isOn.toggle() } label: {
-                ZStack(alignment: configuration.isOn ? .trailing : .leading) {
-                    Capsule().fill(configuration.isOn ? P.canopy : P.ink.opacity(0.12)).frame(width: 32, height: 19)
-                    Circle().fill(.white).shadow(color: .black.opacity(0.2), radius: 1, y: 0.5).frame(width: 17, height: 17).padding(1)
-                }
-                .animation(Theme.Motion.snappy, value: configuration.isOn)
-            }
-            .buttonStyle(.plain)
-        }
-        .accessibilityRepresentation {
-            Toggle(isOn: configuration.$isOn) { configuration.label }
-                .toggleStyle(.switch)
-        }
+        Toggle(configuration).toggleStyle(.switch).controlSize(.mini)
     }
 }
 
 struct FormHeader: View {
     let text: String
     init(_ text: String) { self.text = text }
-    var body: some View { Text(text).font(T.caption).foregroundStyle(P.ink3) }
+    var body: some View { Text(text).font(T.headline).foregroundStyle(P.ink) }
 }

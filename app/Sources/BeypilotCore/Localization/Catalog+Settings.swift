@@ -326,19 +326,26 @@ extension Catalog {
             fr: "Pour manette, suivi de la tête et autres pointeurs d’assistance\u{A0}: la dérive est ignorée, un mouvement volontaire arrête toujours la tâche.",
             ar: "لذراع الألعاب وتتبّع الرأس ومؤشرات المساعدة الأخرى: يُتجاهل الانحراف البسيط، وتوقف الحركة المقصودة المهمة دائمًا."),
         Entry(
-            "Brain",
-            de: "Gehirn",
-            tr: "Beyin",
-            es: "Cerebro",
-            fr: "Cerveau",
-            ar: "العقل"),
-        Entry(
             "Brain address",
             de: "Adresse des Gehirns",
             tr: "Beyin adresi",
             es: "Dirección del cerebro",
             fr: "Adresse du cerveau",
             ar: "عنوان العقل"),
+        Entry(
+            "Connection",
+            de: "Verbindung",
+            tr: "Bağlantı",
+            es: "Conexión",
+            fr: "Connexion",
+            ar: "الاتصال"),
+        Entry(
+            "The brain is the part of Beypilot that plans each step. It runs on this Mac unless you enter another address.",
+            de: "Das Gehirn ist der Teil von Beypilot, der jeden Schritt plant. Es läuft auf diesem Mac, solange du keine andere Adresse eingibst.",
+            tr: "Beyin, Beypilot'un her adımı planlayan parçasıdır. Başka bir adres girmediğin sürece bu Mac'te çalışır.",
+            es: "El cerebro es la parte de Beypilot que planifica cada paso. Se ejecuta en este Mac, salvo que escribas otra dirección.",
+            fr: "Le cerveau est la partie de Beypilot qui planifie chaque étape. Il fonctionne sur ce Mac, sauf si vous saisissez une autre adresse.",
+            ar: "العقل هو الجزء من Beypilot الذي يخطط لكل خطوة. يعمل على جهاز Mac هذا ما لم تُدخل عنوانًا آخر."),
         Entry(
             "Start the brain automatically",
             de: "Gehirn automatisch starten",

@@ -2,7 +2,8 @@ import BeypilotClient
 import BeypilotCore
 import SwiftUI
 
-/// Settings: 700 x 520, sidebar + grouped forms.
+/// Settings: 720 x 560, a sidebar of panes and grouped forms. Every setting
+/// lives in one pane; the window's title names the pane shown.
 struct SettingsView: View {
     enum Pane: String, CaseIterable, Identifiable {
         case general, voice, models, safety, shortcuts, privacy, about
@@ -18,21 +19,20 @@ struct SettingsView: View {
             case .about: return Message("About")
             }
         }
-        var icon: (String, Color) {
+        var icon: String {
             switch self {
-            case .general: return ("gearshape.fill", .gray)
-            case .voice: return ("mic.fill", P.canopy)
-            case .models: return ("cpu", P.sky)
-            case .safety: return ("shield.fill", P.hold)
-            case .shortcuts: return ("command", .gray)
-            case .privacy: return ("lock.fill", P.landed)
-            case .about: return ("info", .gray)
+            case .general: return "gearshape.fill"
+            case .voice: return "mic.fill"
+            case .models: return "cpu"
+            case .safety: return "shield.fill"
+            case .shortcuts: return "command"
+            case .privacy: return "lock.fill"
+            case .about: return "info"
             }
         }
     }
 
     @ObservedObject var state: AppState
-    @ViewState var pane: Pane? = .general
     @StateObject var mic = MicrophonePermission()
     @StateObject var appNotes = AppNotesModel()
     @ViewState var reportNote: Message?
@@ -43,20 +43,21 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(Pane.allCases, selection: $pane) { p in
+            List(Pane.allCases, selection: Binding(get: { state.settingsPane }, set: { if let p = $0 { state.settingsPane = p } })) { p in
                 Label {
-                    Text(p.title).font(T.body)
+                    Text(p.title)
                 } icon: {
-                    Image(systemName: p.icon.0).font(.system(size: 10, weight: .semibold)).foregroundStyle(.white)
+                    // One quiet tile for every pane: colour is kept for state and actions.
+                    Image(systemName: p.icon).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
                         .frame(width: 20, height: 20)
-                        .background(RoundedRectangle(cornerRadius: 5).fill(p.icon.1.opacity(0.85)))
+                        .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(P.tile))
                 }
                 .tag(p)
             }
-            .navigationSplitViewColumnWidth(170)
+            .navigationSplitViewColumnWidth(180)
         } detail: {
             Group {
-                switch pane ?? .general {
+                switch state.settingsPane {
                 case .general: general
                 case .models: models
                 case .safety: safety
@@ -67,16 +68,12 @@ struct SettingsView: View {
                 }
             }
             .formStyle(.grouped)
-            .toggleStyle(CanopySwitch())
-            .safeAreaInset(edge: .top, spacing: 0) {
-                Text((pane ?? .general).title).font(T.title).foregroundStyle(P.ink)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 20).padding(.top, 14)
-            }
+            .toggleStyle(FormSwitch())
+            .navigationTitle(Text(state.settingsPane.title))
         }
         .rebuiltForDirection(of: state.language)
-        .tint(P.canopy)
-        .frame(width: 700, height: 520)
+        .tint(P.action)
+        .frame(width: 720, height: 560)
         .shownInAppLanguage(state)
     }
 
@@ -88,14 +85,11 @@ struct SettingsView: View {
                     ModeSegments(mode: $state.mode, driveAllowed: state.driveConsent).frame(width: 320)
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    HStack {
-                        Text(L("Speed")).accessibilityHidden(true)
-                        Spacer()
-                        Text(L("Careful")).font(T.caption).foregroundStyle(P.ink3)
-                        Slider(value: $state.speed, in: 0...1, step: 0.5).frame(width: 150)
-                            .accessibilityLabel(L("Speed"))
-                        Text(L("Fast")).font(T.caption).foregroundStyle(P.ink3)
+                    Picker(L("Speed"), selection: Binding(get: { (state.speed * 2).rounded() / 2 }, set: { state.speed = $0 })) {
+                        let speeds: [(Double, String)] = [(0, L("Careful")), (0.5, L("Normal")), (1, L("Fast"))]
+                        ForEach(segments(speeds, in: state.language), id: \.0) { Text($0.1).tag($0.0) }
                     }
+                    .pickerStyle(.segmented)
                     Text(L("Careful waits for the screen to settle after every step.")).font(T.callout).foregroundStyle(P.ink2)
                 }
                 Toggle(L("Show the buddy"), isOn: $state.showBuddy)
@@ -123,8 +117,6 @@ struct SettingsView: View {
                 .pickerStyle(.segmented)
             }
             startupSection
-            safetySection
-            brainSection
             Section(header: FormHeader(L("Setup"))) {
                 LabeledContent(L("Onboarding")) {
                     Button(L("Run onboarding again")) { state.runOnboarding() }
@@ -153,7 +145,7 @@ struct SettingsView: View {
                        ["language": .text(state.language.nativeName)]))
                     .font(T.callout).foregroundStyle(P.ink2)
             }
-            if let note = state.languageNote { Text(note).font(T.callout).foregroundStyle(P.cutaway) }
+            if let note = state.languageNote { Text(note).font(T.callout).foregroundStyle(P.cutawayText) }
         }
     }
 
@@ -188,15 +180,38 @@ struct SettingsView: View {
         }
     }
 
-    var brainSection: some View {
-        Section(header: FormHeader(L("Brain"))) {
-            LabeledContent(L("Brain")) {
+    var modelSection: some View {
+        Section(header: FormHeader(L("Model"))) {
+            Picker(L("Provider"), selection: Binding(get: { state.provider }, set: { name in
+                state.provider = name
+                state.model = ModelChoice.preselectedModel(provider: name)
+                state.brainSettingsChanged()
+            })) {
+                ForEach(BrainLaunch.providers, id: \.name) { Text($0.name).tag($0.name) }
+            }
+            LabeledContent(L("Model")) {
+                TextField("", text: $state.model).font(T.mono).textFieldStyle(.roundedBorder).frame(width: 240)
+                    .multilineTextAlignment(.leading)
+                    .leftToRight()
+                    .accessibilityLabel(L("Model"))
+                    .onSubmit { state.brainSettingsChanged() }
+            }
+            ModelPicksNote(provider: state.provider, model: state.model)
+            ChatGPTPlanRow(state: state)
+        }
+    }
+
+    /// Where the planning program runs. Most people never change this, so it comes last.
+    var connectionSection: some View {
+        Section(header: FormHeader(L("Connection"))) {
+            LabeledContent(L("Brain address")) {
                 HStack(spacing: 8) {
                     statusDot
-                    TextField("", text: $state.brainURL).font(T.mono).textFieldStyle(.roundedBorder).frame(width: 230)
+                    if case .unreachable = state.status { Button(L("Retry")) { state.connect() } }
+                    TextField("", text: $state.brainURL).font(T.mono).textFieldStyle(.roundedBorder).frame(width: 240)
+                        .multilineTextAlignment(.leading)
                         .leftToRight()
                         .accessibilityLabel(L("Brain address"))
-                    if case .unreachable = state.status { Button(L("Retry")) { state.connect() } }
                 }
             }
             if let note = state.brainNote {
@@ -209,24 +224,8 @@ struct SettingsView: View {
                         .font(T.callout).foregroundStyle(P.ink2)
                 }
             }
-            LabeledContent(L("Provider and model")) {
-                HStack {
-                    Picker("", selection: Binding(get: { state.provider }, set: { name in
-                        state.provider = name
-                        state.model = ModelChoice.preselectedModel(provider: name)
-                        state.brainSettingsChanged()
-                    })) {
-                        ForEach(BrainLaunch.providers, id: \.name) { Text($0.name).tag($0.name) }
-                    }.labelsHidden().frame(width: 110)
-                        .accessibilityLabel(L("Provider"))
-                    TextField("", text: $state.model).font(T.mono).textFieldStyle(.roundedBorder).frame(width: 130)
-                        .leftToRight()
-                        .accessibilityLabel(L("Model"))
-                        .onSubmit { state.brainSettingsChanged() }
-                }
-            }
-            ModelPicksNote(provider: state.provider, model: state.model)
-            ChatGPTPlanRow(state: state)
+            Text(L("The brain is the part of Beypilot that plans each step. It runs on this Mac unless you enter another address."))
+                .font(T.callout).foregroundStyle(P.ink2)
         }
     }
 
@@ -240,7 +239,7 @@ struct SettingsView: View {
             }
         }()
         return HStack(spacing: 5) {
-            Circle().fill(color).frame(width: 6, height: 6)
+            Circle().fill(color).frame(width: 7, height: 7)
             Text(text).font(T.caption).foregroundStyle(P.ink2)
         }
     }
@@ -250,7 +249,7 @@ struct SettingsView: View {
 
     var models: some View {
         Form {
-            brainSection
+            modelSection
             Section(header: FormHeader(L("API keys"))) {
                 Picker(L("Key"), selection: $keyAccount) {
                     ForEach(BrainLaunch.keyAccounts, id: \.self) { Text($0).font(T.mono) }
@@ -272,10 +271,11 @@ struct SettingsView: View {
                         }.disabled(!keyDraft.canSave)
                     }
                 }
-                if keyDraft.saveFailed { Text(L("Could not save to Keychain. Try again.")).foregroundStyle(.red) }
+                if keyDraft.saveFailed { Text(L("Could not save to Keychain. Try again.")).foregroundStyle(P.cutawayText) }
                 Text(L("Keys stay in your login Keychain. Beypilot hands the selected model's key (and the OpenAI key, for voice) only to the brain it starts on this Mac, as that process's environment: never over the network, never to files or logs. Saving a key or changing the model restarts that brain. A brain you start yourself, or a remote one, uses its own environment."))
                     .font(T.callout).foregroundStyle(P.ink2)
             }
+            connectionSection
         }
     }
 
@@ -351,7 +351,7 @@ struct SettingsView: View {
     func permissionRow(_ name: String, _ ok: Bool, button: String = L("Open"), action: @escaping () -> Void) -> some View {
         LabeledContent(name) {
             HStack {
-                Image(systemName: ok ? "checkmark.circle.fill" : "circle").foregroundStyle(ok ? P.landed : P.ink3)
+                Image(systemName: ok ? "checkmark.circle.fill" : "circle").foregroundStyle(ok ? P.landedText : P.ink3)
                     .accessibilityLabel(ok ? L("Allowed") : L("Not allowed"))
                 Button(button, action: action)
             }
@@ -373,7 +373,7 @@ struct SettingsView: View {
                         state.companion.open = s
                     }
                 }
-                if let note = state.openShortcutNote { Text(note).font(T.callout).foregroundStyle(P.cutaway) }
+                if let note = state.openShortcutNote { Text(note).font(T.callout).foregroundStyle(P.cutawayText) }
                 LabeledContent(L("Stop everything")) { Keycap(text: "Esc Esc") }
                 LabeledContent(L("Also stop with")) {
                     ShortcutRecorder(current: state.companion.stop, others: [state.companion.talk, state.companion.open],
@@ -382,7 +382,7 @@ struct SettingsView: View {
                     }
                 }
                 LabeledContent(L("Confirm / cancel")) { HStack { Keycap(text: L("Return", context: "key")); Keycap(text: L("Esc", context: "key")) } }
-                if let note = state.shortcutNote { Text(note).font(T.callout).foregroundStyle(P.cutaway) }
+                if let note = state.shortcutNote { Text(note).font(T.callout).foregroundStyle(P.cutawayText) }
                 Text(L("Esc twice always stops everything and cannot be changed. Shortcuts macOS already uses (Spotlight, screenshots, app switching and others) are refused."))
                     .font(T.callout).foregroundStyle(P.ink2)
                 if state.companion.talk != .defaultTalk {
@@ -566,7 +566,7 @@ struct SettingsView: View {
                 appNotes.add(app: noteApp, note: noteText) { ok in if ok { noteText = "" } }
             }
             .disabled(appNotes.working || noteApp.isEmpty || noteText.trimmingCharacters(in: .whitespaces).isEmpty)
-            if let why = appNotes.error { Text(why).font(T.callout).foregroundStyle(.red) }
+            if let why = appNotes.error { Text(why).font(T.callout).foregroundStyle(P.cutawayText) }
         }
         .confirmationDialog(
             removeNotesApp.map { L("Remove all notes for {app}?", ["app": .text($0)]) } ?? L("Remove all notes for this app?"),

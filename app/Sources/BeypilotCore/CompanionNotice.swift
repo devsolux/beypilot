@@ -126,8 +126,8 @@ public struct CompanionNotice: Equatable, Sendable {
         return CompanionNotice(
             short: Message("Can't reach the brain"),
             full: reason.isEmpty
-                ? Message("Beypilot could not reach the brain after {n} tries. Check Settings > Brain, or ask again to try once more.", values)
-                : Message("Beypilot could not reach the brain after {n} tries ({reason}). Check Settings > Brain, or ask again to try once more.", values))
+                ? Message("Beypilot could not reach the brain after {n} tries. Check Settings > Models > Connection, or ask again to try once more.", values)
+                : Message("Beypilot could not reach the brain after {n} tries ({reason}). Check Settings > Models > Connection, or ask again to try once more.", values))
     }
 
     // MARK: - Live

@@ -39,12 +39,26 @@ extension Catalog {
             fr: "Aucune tâche pour l’instant",
             ar: "لا توجد مهام بعد"),
         Entry(
+            "Open Beypilot from the menu bar and ask for something. Each task appears here with its steps.",
+            de: "Öffne Beypilot über die Menüleiste und bitte um etwas. Jede Aufgabe erscheint hier mit ihren Schritten.",
+            tr: "Beypilot'u menü çubuğundan aç ve bir şey iste. Her görev, adımlarıyla birlikte burada görünür.",
+            es: "Abre Beypilot desde la barra de menús y pide algo. Cada tarea aparece aquí con sus pasos.",
+            fr: "Ouvrez Beypilot depuis la barre des menus et demandez quelque chose. Chaque tâche apparaît ici avec ses étapes.",
+            ar: "افتح Beypilot من شريط القوائم واطلب شيئًا. تظهر كل مهمة هنا مع خطواتها."),
+        Entry(
             "No tasks match your search",
             de: "Keine Aufgabe passt zu deiner Suche",
             tr: "Aramanla eşleşen görev yok",
             es: "Ninguna tarea coincide con tu búsqueda",
             fr: "Aucune tâche ne correspond à votre recherche",
             ar: "لا توجد مهام تطابق بحثك"),
+        Entry(
+            "Check the spelling, or search for another word.",
+            de: "Prüfe die Schreibweise oder suche nach einem anderen Wort.",
+            tr: "Yazımı kontrol et veya başka bir kelime ara.",
+            es: "Revisa la ortografía o busca otra palabra.",
+            fr: "Vérifiez l’orthographe ou cherchez un autre mot.",
+            ar: "تحقّق من الإملاء أو ابحث عن كلمة أخرى."),
         Entry(
             "Replay in Dry-run",
             de: "Als Probelauf wiederholen",

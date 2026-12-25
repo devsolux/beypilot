@@ -39,6 +39,13 @@ extension Catalog {
             fr: "Demandez quelque chose à Beypilot",
             ar: "اطلب من Beypilot أن يفعل شيئًا"),
         Entry(
+            "Send the request",
+            de: "Anfrage senden",
+            tr: "İsteği gönder",
+            es: "Enviar la petición",
+            fr: "Envoyer la demande",
+            ar: "إرسال الطلب"),
+        Entry(
             "Hold {keys} to talk from any app",
             de: "{keys} halten, um aus jeder App zu sprechen",
             tr: "Her uygulamada konuşmak için {keys} basılı tut",
@@ -73,13 +80,6 @@ extension Catalog {
             es: "Cuadro de comandos de Beypilot",
             fr: "Fenêtre de commande Beypilot",
             ar: "نافذة أوامر Beypilot"),
-        Entry(
-            "Instant: “{command}”",
-            de: "Sofort: „{command}“",
-            tr: "Anında: “{command}”",
-            es: "Al instante: «{command}»",
-            fr: "Instantané\u{A0}: «\u{A0}{command}\u{A0}»",
-            ar: "فوري: «{command}»"),
         Entry(
             "Instant commands need no model: {commands}",
             de: "Sofortbefehle brauchen kein Modell: {commands}",
@@ -255,13 +255,6 @@ extension Catalog {
             es: "Recientes",
             fr: "Récentes",
             ar: "الأخيرة"),
-        Entry(
-            "See all",
-            de: "Alle anzeigen",
-            tr: "Tümünü gör",
-            es: "Ver todo",
-            fr: "Tout afficher",
-            ar: "عرض الكل"),
         Entry(
             "Nothing yet. Ask for something above.",
             de: "Noch nichts. Bitte oben um etwas.",

@@ -297,7 +297,7 @@ struct ChatGPTPlanRow: View {
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 6) {
                 Image(systemName: state.chatgptSignIn.usable ? "checkmark.circle.fill" : "info.circle")
-                    .foregroundStyle(state.chatgptSignIn.usable ? P.landed : P.ink3).font(.system(size: 11))
+                    .foregroundStyle(state.chatgptSignIn.usable ? P.landedText : P.ink3).font(.system(size: 12))
                 Text(state.chatgptSignIn.summary).font(T.caption).foregroundStyle(P.ink3)
                 Button(L("Check again")) { state.checkChatGPTPlan() }.buttonStyle(LinkButton())
             }
@@ -330,7 +330,7 @@ struct ChatGPTSignInControls: View {
             }
         case .failed(let why):
             HStack(spacing: 8) {
-                Text(why).font(T.callout).foregroundStyle(P.cutaway).fixedSize(horizontal: false, vertical: true)
+                Text(why).font(T.callout).foregroundStyle(P.cutawayText).fixedSize(horizontal: false, vertical: true)
                 if state.chatgptSignIn != .missing {
                     Button(L("Try again")) { state.signInToChatGPT() }.buttonStyle(LinkButton())
                 }

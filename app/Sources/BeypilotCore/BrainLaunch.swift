@@ -143,22 +143,22 @@ public enum BrainLaunch {
     /// would start. That program gets no session.
     public static func foreignListenerNote(url: String) -> Message {
         guard let port = localEndpoint(url)?.port else {
-            return Message("A Beypilot brain this app did not start is using the brain's port, so Beypilot did not connect to it. Quit that brain, or to use a brain you started yourself, turn off Start the brain automatically in Settings > Brain.")
+            return Message("A Beypilot brain this app did not start is using the brain's port, so Beypilot did not connect to it. Quit that brain, or to use a brain you started yourself, turn off Start the brain automatically in Settings > Models > Connection.")
         }
-        return Message("A Beypilot brain this app did not start is using port {port}, so Beypilot did not connect to it. Quit that brain, or to use a brain you started yourself, turn off Start the brain automatically in Settings > Brain.",
+        return Message("A Beypilot brain this app did not start is using port {port}, so Beypilot did not connect to it. Quit that brain, or to use a brain you started yourself, turn off Start the brain automatically in Settings > Models > Connection.",
                        ["port": .code(String(port))])
     }
 
     /// The brain URL's port and the next `count` are all held by other programs.
     public static func portsTakenMessage(port: Int, count: Int) -> Message {
-        Message("Port {port} and the next {n} are used by other programs (not a Beypilot brain), so Beypilot's brain could not start. Quit one of them (to see which: {command}), or set another port in Settings > Brain.",
+        Message("Port {port} and the next {n} are used by other programs (not a Beypilot brain), so Beypilot's brain could not start. Quit one of them (to see which: {command}), or set another port in Settings > Models > Connection.",
                 ["port": .code(String(port)), "n": .int(count), "command": .code("lsof -nP -iTCP:\(port) -sTCP:LISTEN")])
     }
 
     /// What the app says when auto-start is on but the brain it started is
     /// not there to prove itself; it opens no session then.
     public static let ownBrainMissingNote = Message(
-        "The brain Beypilot started is not running, so Beypilot did not connect. Retry, or to use a brain you started yourself, turn off Start the brain automatically in Settings > Brain.")
+        "The brain Beypilot started is not running, so Beypilot did not connect. Retry, or to use a brain you started yourself, turn off Start the brain automatically in Settings > Models > Connection.")
 
     /// Constant-time comparison of two proofs.
     public static func proofsMatch(_ a: String, _ b: String) -> Bool {

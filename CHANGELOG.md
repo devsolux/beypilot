@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The Mac app has a calmer, more native look. Orange means "act here" and nothing else, finished steps are green, and buttons, switches and window bars are the system's own. The microphone is the one strong element of the menu-bar box, each destination is offered once, and a button sends what you typed.
+- Mac: **Settings** shows every setting once, names the open page in its title bar and opens where you left it. **Models** has three parts: the model, the API keys, and the connection, with a sentence that says what the brain is.
 - Release files have the version in their name, for example `Beypilot-<version>-macos-aarch64.dmg`, so there is no fixed download link any more. The install script reads the newest version from `SHA256SUMS`.
 - Windows: the installer is now an `.exe`. It installs Beypilot for the current user only, without administrator rights, and asks you to close Beypilot before it replaces a running copy.
 - Linux: the AppImage needs no FUSE library and brings its own PipeWire library, which it uses where the system has none.
@@ -33,6 +35,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Mac: **Stop** stays in sight during a long task. It could scroll out of the menu-bar box with the steps.
+- Mac: grey, amber, green and red words and the labels on orange buttons were hard to read, down to a contrast of 2:1. Beypilot's own text colours now have at least 4.5:1 on the app's backgrounds, and 7:1 with Increase Contrast.
+- Mac: **History** was cut off at both edges. It fits its window, and the window can be resized.
 - Mac: setup no longer has an empty strip below its buttons.
 - Mac: Command-comma opens Settings, Command-W closes a window and Command-M minimizes it. These keys did nothing.
 - Windows: the check that refuses dangerous commands now reads what cmd would run. It sees through `set` and `call`, delayed `!variables!`, `%VAR:~start,length%` and `%VAR:old=new%`, `%COMSPEC%` and other standard Windows variables, encoded PowerShell launches kept in variables, `for` loops, and a `/c` glued to the command (`cmd /cdel`). Both the Python gate and the Rust gate do this. Text that would grow too long to check is refused.

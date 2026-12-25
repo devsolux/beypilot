@@ -462,6 +462,10 @@ final class AppState: ObservableObject {
     var quietSessions = false
     var pendingText: [PendingText] = []
     var forcedMode: InputMode?
+    /// The pane Settings shows: the last one used, or the one a button elsewhere points at.
+    @Published var settingsPane = SettingsView.Pane.general {
+        didSet { defaults.set(settingsPane.rawValue, forKey: "settingsPane") }
+    }
     var session: ClientSession?
     let mic: any MicrophoneStreaming
     var audioSeq: UInt32 = 0
@@ -535,6 +539,7 @@ final class AppState: ObservableObject {
         showBuddy = d.object(forKey: "showBuddy") as? Bool ?? true
         followCursor = d.object(forKey: "followCursor") as? Bool ?? true
         speed = d.object(forKey: "speed") as? Double ?? 0.5
+        settingsPane = d.string(forKey: "settingsPane").flatMap(SettingsView.Pane.init(rawValue:)) ?? .general
         letModelSeeBeypilot = d.bool(forKey: "seeBeypilot")
         drawingOn = d.object(forKey: "drawingOn") as? Bool ?? true
         drawingsVisible = d.object(forKey: "drawingsVisible") as? Bool ?? true
@@ -782,7 +787,7 @@ final class AppState: ObservableObject {
             return
         }
         guard let url = BrainLaunch.sessionURL(brainURL) else {
-            let why = Message("Enter a valid {plain} or {secure} address in Settings > Brain.",
+            let why = Message("Enter a valid {plain} or {secure} address in Settings > Models > Connection.",
                               ["plain": .code("ws://"), "secure": .code("wss://")])
             status = .unreachable(why)
             brainNote = why
@@ -793,7 +798,7 @@ final class AppState: ObservableObject {
         if firstLook, !OnboardingFlow.firstLookAllowed(autoStartBrain: autoStartBrain, brainURL: url.absoluteString,
                                                        sessionOpen: false) {
             status = .off
-            failPending(Message("The first look needs Beypilot to start its own brain on this Mac (Settings > Brain)."))
+            failPending(Message("The first look needs Beypilot to start its own brain on this Mac (Settings > Models > Connection)."))
             return
         }
         status = .connecting

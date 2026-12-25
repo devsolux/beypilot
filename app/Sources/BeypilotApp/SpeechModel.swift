@@ -161,7 +161,7 @@ struct SpeechRecognitionSection: View {
                     Text(formatPercent(p)).font(T.mono.monospacedDigit()).foregroundStyle(P.ink2)
                     Button(L("Cancel")) { models.cancel() }
                 case .ready:
-                    if state.speechModel == m.id { Text(L("In use")).font(T.caption).foregroundStyle(P.landed) }
+                    if state.speechModel == m.id { Text(L("In use")).font(T.caption).foregroundStyle(P.landedText) }
                     Button(L("Remove")) {
                         if state.speechModel == m.id { state.speechModel = "" }
                         models.remove(m.id)
@@ -170,8 +170,8 @@ struct SpeechRecognitionSection: View {
                 }
             }
             Text(m.note).font(T.callout).foregroundStyle(P.ink2)
-            if case .failed(let why) = models.state(m.id) { Text(why).font(T.callout).foregroundStyle(.red) }
-            if let why = models.removalErrors[m.id] { Text(why).font(T.callout).foregroundStyle(.red) }
+            if case .failed(let why) = models.state(m.id) { Text(why).font(T.callout).foregroundStyle(P.cutawayText) }
+            if let why = models.removalErrors[m.id] { Text(why).font(T.callout).foregroundStyle(P.cutawayText) }
         }
     }
 

@@ -13,7 +13,50 @@ public enum Theme {
         })
     }
 
+    /// The colour of one kind of text: light, dark, and both again for
+    /// Increase Contrast. Hex values, so a test can measure what is drawn.
+    public struct TextTone: Sendable {
+        public let light, dark, lightHigh, darkHigh: UInt32
+        var color: Color {
+            Color(nsColor: NSColor(name: nil) { app in
+                switch app.bestMatch(from: [.aqua, .darkAqua, .vibrantDark, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua]) {
+                case .darkAqua?, .vibrantDark?: return NSColor(hex: dark)
+                case .accessibilityHighContrastAqua?: return NSColor(hex: lightHigh)
+                case .accessibilityHighContrastDarkAqua?: return NSColor(hex: darkHigh)
+                default: return NSColor(hex: light)
+                }
+            })
+        }
+    }
+
+    /// Every tone text is drawn in: at least 4.5:1 on `surface` and
+    /// `surfaceSunken`, 7:1 with Increase Contrast (PaletteTests). The bright
+    /// colours of the palette are for shapes and dots, never for words.
+    public enum Tone {
+        public static let ink = TextTone(light: 0x15171C, dark: 0xF3F4F7, lightHigh: 0x000000, darkHigh: 0xFFFFFF)
+        public static let ink2 = TextTone(light: 0x5A606C, dark: 0xA4A9B5, lightHigh: 0x3A3E47, darkHigh: 0xD0D4DC)
+        public static let ink3 = TextTone(light: 0x646A76, dark: 0x969CA9, lightHigh: 0x444954, darkHigh: 0xC4C8D2)
+        /// Words that can be clicked.
+        public static let accent = TextTone(light: 0xB33A10, dark: 0xFF9A78, lightHigh: 0x842707, darkHigh: 0xFFB79E)
+        public static let hold = TextTone(light: 0x8A5A00, dark: 0xFFBB2E, lightHigh: 0x5F3E00, darkHigh: 0xFFCF6B)
+        public static let cutaway = TextTone(light: 0xC4224A, dark: 0xFF7A95, lightHigh: 0x8E1233, darkHigh: 0xFFA9BA)
+        public static let landed = TextTone(light: 0x137A50, dark: 0x4FD39A, lightHigh: 0x0B5436, darkHigh: 0x7FE3B8)
+        public static let all: [(name: String, tone: TextTone)] = [
+            ("ink", ink), ("ink2", ink2), ("ink3", ink3), ("accent", accent), ("hold", hold), ("cutaway", cutaway), ("landed", landed),
+        ]
+    }
+
     public enum Palette {
+        /// What text sits on, light and dark.
+        public static let surfaceHex: (light: UInt32, dark: UInt32) = (0xFFFFFF, 0x1D1F26)
+        public static let surfaceSunkenHex: (light: UInt32, dark: UInt32) = (0xF2F3F5, 0x15171C)
+        /// Behind white text and symbols: buttons that act.
+        public static let actionHex: UInt32 = 0xC93C12
+        public static let action = Color(nsColor: NSColor(hex: actionHex))
+        public static let accentText = Tone.accent.color
+        public static let holdText = Tone.hold.color
+        public static let cutawayText = Tone.cutaway.color
+        public static let landedText = Tone.landed.color
         public static let canopy = dynamic(0xFF6233, 0xFF7246)
         public static let canopyHi = dynamic(0xFF8F61, 0xFF9C73)
         public static let canopyDeep = dynamic(0xE34A1C, 0xF0582B)
@@ -23,13 +66,19 @@ public enum Theme {
         public static let holdDeep = dynamic(0xD48A00, 0xE8A010)
         public static let cutaway = dynamic(0xE3365A, 0xFF5577)
         public static let landed = dynamic(0x1FA971, 0x38C98B)
-        public static let ink = dynamic(0x15171C, 0xF3F4F7)
-        public static let ink2 = dynamic(0x5A606C, 0xA4A9B5)
-        public static let ink3 = dynamic(0x8C919C, 0x6D7380)
+        public static let ink = Tone.ink.color
+        public static let ink2 = Tone.ink2.color
+        public static let ink3 = Tone.ink3.color
         public static let hairline = dynamic(0x15171C, 0xFFFFFF, la: 0.10, da: 0.09)
         public static let hairlineStrong = dynamic(0x15171C, 0xFFFFFF, la: 0.16, da: 0.16)
-        public static let surface = dynamic(0xFFFFFF, 0x1D1F26)
-        public static let surfaceSunken = dynamic(0xF2F3F5, 0x15171C)
+        public static let surface = dynamic(surfaceHex.light, surfaceHex.dark)
+        public static let surfaceSunken = dynamic(surfaceSunkenHex.light, surfaceSunkenHex.dark)
+        /// A card or a field on a window or on the popover's glass: a tint, so what is behind keeps showing.
+        public static let card = dynamic(0x15171C, 0xFFFFFF, la: 0.045, da: 0.06)
+        /// Behind a white symbol in the pane list.
+        public static let tile = dynamic(0x5A606C, 0x5F6572)
+        /// The raised part of a control: the chosen segment, a keycap.
+        public static let segment = dynamic(0xFFFFFF, 0xFFFFFF, la: 1, da: 0.16)
         public static let materialTint = dynamic(0xFFFFFF, 0x1E2028, la: 0.72, da: 0.78)
         public static let stratos = Color(nsColor: NSColor(hex: 0x0E1222))
     }
@@ -65,8 +114,8 @@ public enum Theme {
     }
 
     public enum Radius {
-        public static let bubble: CGFloat = 14, popover: CGFloat = 14, window: CGFloat = 12, card: CGFloat = 10
-        public static let field: CGFloat = 8, button: CGFloat = 7, segment: CGFloat = 7, keycap: CGFloat = 8
+        public static let bubble: CGFloat = 14, popover: CGFloat = 14, window: CGFloat = 12, card: CGFloat = 10, group: CGFloat = 12
+        public static let field: CGFloat = 12, button: CGFloat = 7, segment: CGFloat = 7, keycap: CGFloat = 8
     }
 
     public enum Space {

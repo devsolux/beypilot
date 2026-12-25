@@ -82,7 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     /// What AppKit draws, in the language shown now. The SwiftUI views follow by themselves.
     func showLanguage() {
         installMenu()
-        for (name, w) in windows { w.title = AppWindows.title(name).text }
+        for (name, w) in windows where name != "settings" { w.title = AppWindows.title(name).text }  // Settings names its pane
         commandPanel?.setAccessibilityLabel(L("Beypilot command box"))
         refreshIndicator()
     }
@@ -185,7 +185,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     func commandView(on screen: NSScreen) -> PopoverView {
-        PopoverView(state: state, openSettings: { [weak self] in self?.show("settings") },
+        PopoverView(state: state, openSettings: { [weak self] pane in
+            if let pane { self?.state.settingsPane = pane }
+            self?.show("settings")
+        },
                     openHistory: { [weak self] in self?.show("history") },
                     maximumHeight: CommandBox.maxHeight(visibleFrame: screen.visibleFrame))
     }
@@ -258,7 +261,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let screens = NSScreen.screens
         let pointer = CommandBox.visibleFrame(at: NSEvent.mouseLocation, screens: screens.map { ($0.frame, $0.visibleFrame) })
         guard let screen = screen ?? screens.first(where: { $0.visibleFrame == pointer }) ?? NSScreen.main else { return }
-        let host = NSHostingController(rootView: commandView(on: screen).background(P.surface))
+        let host = NSHostingController(rootView: commandView(on: screen).background(.regularMaterial))
         host.sizingOptions = [.preferredContentSize]
         host.view.setFrameSize(host.preferredContentSize)  // placed from its real size, as the popover
         let p = NSPanel(contentViewController: host)
@@ -457,28 +460,31 @@ enum AppWindows {
         case "settings":
             view = AnyView(SettingsView(state: state))
             style.insert(.fullSizeContentView)
+            style.remove(.miniaturizable)  // quick to open again, so it never needs the Dock
         case "history":
             view = AnyView(HistoryView(state: state))
-            style.insert(.fullSizeContentView)
+            style.formUnion([.fullSizeContentView, .resizable])
         case "disclosure":
             view = AnyView(DisclosureView(state: state, done: onboardingDone))
         default:
             view = AnyView(PopoverView(state: state).background(.regularMaterial))
         }
         let host = NSHostingController(rootView: view)
+        let split = name == "settings" || name == "history"
+        if split { host.sceneBridgingOptions = [.title, .toolbars] }  // the view names the window (Settings: its pane)
         // The page draws under the title bar itself; the bar's height would be an empty strip below it.
         if name == "onboarding" { host.safeAreaRegions = [] }
         let w = NSWindow(contentViewController: host)
         w.styleMask = style
-        w.title = title(name).text
+        // SwiftUI names the window from the first change on; the first name is set here.
+        w.title = (name == "settings" ? state.settingsPane.title : title(name)).text
         if name == "onboarding" {
             w.titlebarAppearsTransparent = true
             w.titleVisibility = .hidden
         }
-        if name == "settings" || name == "history" {
-            // Quiet chrome like the mock: no visible title, content runs under the bar.
-            w.titleVisibility = .hidden
-            w.titlebarAppearsTransparent = true
+        if split {  // the tall title bar, with the title over the content
+            w.toolbar = NSToolbar(identifier: "beypilot.\(name)")
+            w.toolbarStyle = .unified
         }
         return w
     }
