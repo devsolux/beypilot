@@ -16,7 +16,7 @@ safety and privacy rules below are hard rules, not preferences.
 | `src/beypilot/` | The brain: planning loop, providers, deciders, safety gate, executor, MCP server, CLI | Python 3.13+ |
 | `tests/` | Brain tests, all offline | Python |
 | `app/` | macOS client: menu bar app, headless client, FixtureApp | Swift (language mode 5), macOS 14+ |
-| `clients/` | Rust workspace: protocol, core, Windows and Linux clients, Rust ports of brain parts | Rust 1.100.1, edition 2024 |
+| `clients/` | Rust workspace: protocol, core, Windows and Linux clients, Rust ports of brain parts | Rust 1.101.0, edition 2024 |
 | `protocol/` | The wire protocol as JSON Schema | JSON |
 | `docs/` | The one-page website (GitHub Pages) | HTML, CSS |
 | `packaging/` | Icon masters, Homebrew cask | |

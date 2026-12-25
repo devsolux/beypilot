@@ -78,8 +78,8 @@ comes from elsewhere, and a missing one stops the command:
 
 ```bash
 brew install trivy pre-commit gh act
-rustup toolchain install 1.100.1 --component clippy,rustfmt
-rustup target add --toolchain 1.100.1 x86_64-pc-windows-msvc x86_64-unknown-linux-gnu
+rustup toolchain install 1.101.0 --component clippy,rustfmt
+rustup target add --toolchain 1.101.0 x86_64-pc-windows-msvc x86_64-unknown-linux-gnu
 ```
 
 Some checks need a computer that this Mac is not. They run in the Release

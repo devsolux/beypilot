@@ -31,7 +31,7 @@ defaults:
     shell: bash # with -eo pipefail
 
 env:
-  RUST_TOOLCHAIN: "1.100.1"
+  RUST_TOOLCHAIN: "1.101.0"
   # 3.13.17 is the last 3.13 with Windows files on python.org, and it exists for
   # every runner below.
   PYTHON_VERSION: "3.13.17"

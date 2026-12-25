@@ -11,7 +11,7 @@ members = ["protocol", "core", "windows", "linux", "brain/pycompat", "brain/gate
 [workspace.package]
 version = "1.0.0"
 edition = "2024"
-rust-version = "1.100.1"
+rust-version = "1.101.0"
 license = "MIT"
 publish = false
 

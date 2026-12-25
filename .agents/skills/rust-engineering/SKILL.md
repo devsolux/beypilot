@@ -23,8 +23,8 @@ and `clients/MONOREPO.md` first.
 | `beypilot-windows`, `beypilot-linux` | `clients/windows`, `clients/linux` | Real backends and each OS's binary |
 | `beypilot-pycompat`, `beypilot-gate`, `beypilot-lines` | `clients/brain/*` | Rust ports of the Python brain, held to recorded fixtures |
 
-Edition 2024, `rust-version` 1.100.1, toolchain 1.100.1 from rustup. Use the
-Makefile targets or the toolchain explicitly (`cargo +1.100.1 ...`): a
+Edition 2024, `rust-version` 1.101.0, toolchain 1.101.0 from rustup. Use the
+Makefile targets or the toolchain explicitly (`cargo +1.101.0 ...`): a
 Homebrew Rust on `PATH` has no Windows standard library.
 
 ## Rules every client keeps
@@ -93,9 +93,9 @@ stop and say so.
 Narrow first, then wide:
 
 ```sh
-cargo +1.100.1 fmt --manifest-path clients/Cargo.toml --all --check
-cargo +1.100.1 test --locked --manifest-path clients/Cargo.toml -p <crate>
-cargo +1.100.1 clippy --locked --manifest-path clients/Cargo.toml --workspace --all-targets -- -D warnings
+cargo +1.101.0 fmt --manifest-path clients/Cargo.toml --all --check
+cargo +1.101.0 test --locked --manifest-path clients/Cargo.toml -p <crate>
+cargo +1.101.0 clippy --locked --manifest-path clients/Cargo.toml --workspace --all-targets -- -D warnings
 make check-windows    # when cfg(windows) code changed
 make check-linux      # when Linux code changed
 make test-clients     # end-to-end against the real brain with the fake model

@@ -127,7 +127,7 @@ CLIENTS := clients/Cargo.toml
 
 # The Windows backends type-check from any OS: `rustup target add
 # x86_64-pc-windows-msvc` for the pinned toolchain first (no linker needed).
-RUST_TOOLCHAIN := 1.100.1
+RUST_TOOLCHAIN := 1.101.0
 WINDOWS_TARGET := x86_64-pc-windows-msvc
 
 # The Linux client's real backends compile only for Linux. check-linux
@@ -154,8 +154,8 @@ test-brain: venv
 test-protocol: venv
 	$(PY) -m pytest -p no:cacheprovider tests/test_protocol_spec.py
 	app/scripts/test.sh --filter ProtocolSpecTests
-	cargo test --locked --manifest-path $(CLIENTS) -p beypilot-client-core --test spec
-	cargo test --locked --manifest-path $(CLIENTS) -p beypilot-protocol --test spec
+	$(CARGO) test --locked --manifest-path $(CLIENTS) -p beypilot-client-core --test spec
+	$(CARGO) test --locked --manifest-path $(CLIENTS) -p beypilot-protocol --test spec
 
 # The Rust brain's safety gate against the Python gate's verdicts
 # (the Rust brain plan, phase 1): the fixture still matches the Python gate,
@@ -166,19 +166,19 @@ test-protocol: venv
 # fixes land in Python first; the entries go when Rust is ported.
 test-gate-parity: venv
 	$(PY) -m pytest -p no:cacheprovider tests/test_gate_parity_fixture.py
-	cargo test --locked --manifest-path $(CLIENTS) -p beypilot-gate
-	cargo test --locked --release --manifest-path $(CLIENTS) -p beypilot-gate --test backtracking
+	$(CARGO) test --locked --manifest-path $(CLIENTS) -p beypilot-gate
+	$(CARGO) test --locked --release --manifest-path $(CLIENTS) -p beypilot-gate --test backtracking
 
 # The Rust brain's line parser against the Python parser, the same way.
 test-lines-parity: venv
 	$(PY) -m pytest -p no:cacheprovider tests/test_lines_parity_fixture.py
-	cargo test --locked --manifest-path $(CLIENTS) -p beypilot-pycompat -p beypilot-lines
+	$(CARGO) test --locked --manifest-path $(CLIENTS) -p beypilot-pycompat -p beypilot-lines
 
 test-clients: venv
-	BEYPILOT_PYTHON=$(abspath $(PY)) cargo test --locked --manifest-path $(CLIENTS)
+	BEYPILOT_PYTHON=$(abspath $(PY)) $(CARGO) test --locked --manifest-path $(CLIENTS)
 
 test-windows:
-	cargo test --locked --manifest-path $(CLIENTS) -p beypilot-windows
+	$(CARGO) test --locked --manifest-path $(CLIENTS) -p beypilot-windows
 
 # The toolchain's own cargo and rustc, so a Homebrew Rust earlier on PATH is not used.
 check-windows:
@@ -187,7 +187,7 @@ check-windows:
 		--workspace --all-targets --target $(WINDOWS_TARGET)
 
 test-linux:
-	cargo test --locked --manifest-path $(CLIENTS) -p beypilot-linux
+	$(CARGO) test --locked --manifest-path $(CLIENTS) -p beypilot-linux
 
 check-linux:
 	$(RUSTUP) toolchain install $(RUST_TOOLCHAIN) --profile minimal --target $(LINUX_TARGET) --no-self-update
@@ -207,7 +207,7 @@ test-macos:
 	app/scripts/test.sh
 
 build-clients:
-	cargo build --locked --release --manifest-path $(CLIENTS)
+	$(CARGO) build --locked --release --manifest-path $(CLIENTS)
 
 # ---------------------------------------------------------------- checks (CONTRIBUTING.md: Checks and releases)
 # Nothing here runs for a commit or a push. The pre-commit hook

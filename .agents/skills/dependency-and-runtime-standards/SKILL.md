@@ -16,8 +16,8 @@ shims for older ones. These rules keep every upgrade that way.
 
 | What | Baseline | Set in |
 | --- | --- | --- |
-| Rust toolchain | 1.100.1 | `RUST_TOOLCHAIN` in `Makefile` and `.github/workflows/release.yml` |
-| Rust language | edition 2024, `rust-version` 1.100.1 | `[workspace.package]` in `clients/Cargo.toml` |
+| Rust toolchain | 1.101.0 | `RUST_TOOLCHAIN` in `Makefile` and `.github/workflows/release.yml` |
+| Rust language | edition 2024, `rust-version` 1.101.0 | `[workspace.package]` in `clients/Cargo.toml` |
 | Python | `>=3.13` | `requires-python`, ruff `target-version = "py313"`, mypy `python_version` in `pyproject.toml` |
 | Bundled Python | 3.13.18 (DMG, AppImage), 3.13.17 (Windows, the last python.org Windows build of 3.13) | `scripts/dmg_brain.py` (`RUNTIME`), `clients/linux/packaging/build-appimage.sh`, `clients/windows/packaging/build.py` and `PYTHON_VERSION` in `release.yml` |
 | Node.js | not used | A new `package.json` sets `"engines": { "node": ">=24.0.0" }` |
@@ -82,7 +82,7 @@ Never edit a lock by hand.
 
 | Lock | Regenerate | Checked by |
 | --- | --- | --- |
-| `clients/Cargo.lock` | `cargo +1.100.1 generate-lockfile --manifest-path clients/Cargo.toml`, or `cargo update -p <crate>` for one crate | every cargo command runs with `--locked` |
+| `clients/Cargo.lock` | `cargo +1.101.0 generate-lockfile --manifest-path clients/Cargo.toml`, or `cargo update -p <crate>` for one crate | every cargo command runs with `--locked` |
 | `scripts/brain-lock.txt`, `scripts/brain-lock-windows.txt`, `scripts/brain-lock-linux.txt` | `python3 scripts/dmg_brain.py lock` (it sets `MACOSX_DEPLOYMENT_TARGET=14.0`, or uv skips ONNX Runtime's macOS 14 wheels) | `python3 scripts/dmg_brain.py check-lock --target macos\|windows\|linux` (run by the Windows and AppImage builds; the DMG's `stage` runs the same check), `tests/test_windows_installer.py`, `tests/test_linux_appimage_python.py`, `make ci-deps` |
 | `scripts/ci/requirements-tools.txt` | the `uv pip compile` line in `scripts/ci/requirements-tools.in`, with `--upgrade` or after deleting the output, because uv keeps any version it finds there | `make ci-deps` |
 
