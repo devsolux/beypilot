@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Mac: **Stop** stays in sight during a long task. It could scroll out of the menu-bar box with the steps.
 - Mac: grey, amber, green and red words and the labels on orange buttons were hard to read, down to a contrast of 2:1. Beypilot's own text colours now have at least 4.5:1 on the app's backgrounds, and 7:1 with Increase Contrast.
 - Mac: **History** was cut off at both edges. It fits its window, and the window can be resized.
+- Building from source uses Python 3.13, the one the downloads bring, when the Mac has it. `make app` took the newest that fits, so it could move a checkout to 3.14.
 - Mac: setup no longer has an empty strip below its buttons.
 - Mac: Command-comma opens Settings, Command-W closes a window and Command-M minimizes it. These keys did nothing.
 - Windows: the check that refuses dangerous commands now reads what cmd would run. It sees through `set` and `call`, delayed `!variables!`, `%VAR:~start,length%` and `%VAR:old=new%`, `%COMSPEC%` and other standard Windows variables, encoded PowerShell launches kept in variables, `for` loops, and a `/c` glued to the command (`cmd /cdel`). Both the Python gate and the Rust gate do this. Text that would grow too long to check is refused.

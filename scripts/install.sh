@@ -58,9 +58,11 @@ pick_python() {
 if [ ! -x "$VENV/bin/python" ] || ! "$VENV/bin/python" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 13) else 1)' 2>/dev/null; then
   rm -rf "$VENV"
   if [ -n "$UV" ]; then
-    # A Python already on this Mac that on-device speech has wheels for (3.13
-    # or 3.14), else uv fetches 3.13, the Python Beypilot.dmg ships.
-    "$UV" venv --quiet --no-python-downloads --python ">=3.13,<3.15" "$VENV" 2>/dev/null \
+    # 3.13, the Python Beypilot.dmg ships and the tests run on, when this Mac
+    # has it; else 3.14, which on-device speech has wheels for too; else uv
+    # fetches 3.13. Asked for a range, uv takes the newest.
+    "$UV" venv --quiet --no-python-downloads --python 3.13 "$VENV" 2>/dev/null \
+      || "$UV" venv --quiet --no-python-downloads --python 3.14 "$VENV" 2>/dev/null \
       || "$UV" venv --quiet --python 3.13 "$VENV"
   else
     PY="$(pick_python)" || fail "Python 3.13 or newer is missing. Install uv (https://docs.astral.sh/uv/) or Python from python.org or Homebrew (brew install python)."
