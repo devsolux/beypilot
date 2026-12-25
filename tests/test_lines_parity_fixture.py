@@ -38,6 +38,18 @@ def fixture() -> dict:
     return json.loads(FIXTURE.read_text(encoding="utf-8"))
 
 
+@lru_cache(maxsize=1)
+def read_differently() -> frozenset[str]:
+    """The characters this Python puts in another category than the fixture's
+    Python did: a newer one knows letters that 3.13 does not."""
+    f = fixture()
+    cps = [cp for a, b in f["domain"] for cp in range(a, b + 1)]
+    found = {chr(cp) for i, cp in enumerate(cps) if unicodedata.category(chr(cp)) != f["categories"][2 * i : 2 * i + 2]}
+    if unicodedata.unidata_version == f["unidata"]:
+        assert not found
+    return frozenset(found)
+
+
 def elements_of(e):
     if e is None:
         return None
@@ -190,8 +202,10 @@ def test_element_tables_and_stores_are_the_same():
     from beypilot.elements import ElementStore, parse_table
 
     act = fixture()["act"]
-    assert len(act["ax"]) >= 30
-    for case in act["ax"]:
+    # As in the sweeps: only what this Python reads as the fixture's did.
+    checked = [case for case in act["ax"] if read_differently().isdisjoint(json.dumps(case["in"], ensure_ascii=False))]
+    assert len(checked) >= max(30, len(act["ax"]) - 2)
+    for case in checked:
         try:
             got = _table_out(parse_table(case["in"]["d"]))
         except ValueError as e:
