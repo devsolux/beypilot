@@ -417,6 +417,27 @@ extension Catalog {
             fr: "Édition",
             ar: "تعديل"),
         Entry(
+            "Window",
+            de: "Fenster",
+            tr: "Pencere",
+            es: "Ventana",
+            fr: "Fenêtre",
+            ar: "نافذة"),
+        Entry(
+            "Close",
+            de: "Schließen",
+            tr: "Kapat",
+            es: "Cerrar",
+            fr: "Fermer",
+            ar: "إغلاق"),
+        Entry(
+            "Minimize",
+            de: "Im Dock ablegen",
+            tr: "Küçült",
+            es: "Minimizar",
+            fr: "Placer dans le Dock",
+            ar: "تصغير"),
+        Entry(
             "Undo",
             de: "Widerrufen",
             tr: "Geri Al",

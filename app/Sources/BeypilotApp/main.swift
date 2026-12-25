@@ -33,11 +33,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     /// An accessory app shows no menu bar, but AppKit still finds the editing shortcuts
     /// (Cmd+V, Cmd+C, Cmd+A, Cmd+Z) through the main menu's key equivalents. Without one,
-    /// nothing sends them to the focused field, so a key could not be pasted.
-    func installMenu() {
+    /// nothing sends them to the focused field, so a key could not be pasted. The same goes
+    /// for Cmd+comma (Settings) and Cmd+W (close the window).
+    func installMenu() { NSApp.mainMenu = Self.mainMenu(target: self) }
+
+    static func mainMenu(target: AnyObject?) -> NSMenu {
         let main = NSMenu()
         let appItem = NSMenuItem()
         let appMenu = NSMenu()
+        appMenu.addItem(withTitle: L("Settings…"), action: #selector(openSettingsWindow), keyEquivalent: ",").target = target
+        appMenu.addItem(.separator())
         appMenu.addItem(withTitle: L("Quit Beypilot"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
         main.addItem(appItem)
@@ -52,7 +57,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         edit.addItem(withTitle: L("Select All"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         editItem.submenu = edit
         main.addItem(editItem)
-        NSApp.mainMenu = main
+        let windowItem = NSMenuItem()
+        let window = NSMenu(title: L("Window"))
+        window.addItem(withTitle: L("Close"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        window.addItem(withTitle: L("Minimize"), action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        windowItem.submenu = window
+        main.addItem(windowItem)
+        return main
     }
 
     /// Automatic follows the Mac: look again when its languages or formats
@@ -390,11 +401,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let settings = NSMenuItem(title: L("Settings…"), action: #selector(openSettingsWindow), keyEquivalent: ",")
         settings.target = self
         m.addItem(settings)
+        let history = NSMenuItem(title: L("History"), action: #selector(openHistoryWindow), keyEquivalent: "")
+        history.target = self
+        m.addItem(history)
+        m.addItem(.separator())
         m.addItem(withTitle: L("Quit Beypilot"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         return m
     }
 
     @objc func openSettingsWindow() { show("settings") }
+    @objc func openHistoryWindow() { show("history") }
 
     func show(_ name: String) {
         popover.performClose(nil)
