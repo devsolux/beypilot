@@ -41,7 +41,7 @@ Choose the download for your computer. Each package includes everything you need
 
 The [release page](https://github.com/devsolux/beypilot/releases/latest) has all of them. A file is named `Beypilot-<version>-<system>-<processor>`, and `SHA256SUMS` lists their checksums. Every release has a [Sigstore](https://www.sigstore.dev) bundle for each file. The Mac app has no Apple Developer ID signature yet, and the Windows installer is unsigned.
 
-**Updates:** SoluxHub, the DevSolux launcher, installs Beypilot and its updates on Mac, Windows and Linux. Without SoluxHub, download the new version from the release page. Beypilot itself never looks for updates.
+**Updates:** Download the new version from the release page and replace the old one. Beypilot itself never looks for updates. SoluxHub, the DevSolux launcher, also installs and updates Beypilot on Mac, Windows and Linux, but it is not publicly available yet.
 
 ### macOS
 

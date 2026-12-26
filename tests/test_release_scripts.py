@@ -321,7 +321,10 @@ def test_the_notes_say_how_to_check_open_and_update(macos, windows):
     assert plan.MACOS_TEXT[macos] in text and plan.WINDOWS_TEXT[windows] in text
     assert ("Open Anyway" in text) == (macos != "notarized")
     assert ("SmartScreen" in text) == (windows != "azure")
-    assert "SoluxHub" in text and "cosign verify-blob" in text
+    assert "cosign verify-blob" in text
+    # People cannot get SoluxHub yet, and its repository is private: the download comes first, without a link.
+    assert text.index("Download the file for your computer") < text.index("SoluxHub")
+    assert "github.com/devsolux/soluxhub" not in text.lower()
     assert "https://github.com/devsolux/beypilot/.github/workflows/release.yml@refs/tags/v1.2.3" in text
     for name in mac_app.ready.stable([]) + ["linux-aarch64.AppImage", "windows-arm64.exe", "macos-aarch64.dmg"]:
         assert f"`Beypilot-1.2.3-{name}`" in text

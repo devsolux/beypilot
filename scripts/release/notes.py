@@ -36,9 +36,9 @@ def notes(version: str, repository: str, macos: str, windows: str, changes: str)
     parts = [
         changes,
         "## Install and update",
-        "On every system, SoluxHub installs Beypilot and keeps it up to date. "
-        "Or download the file for your computer below, and download the new version again for an update. Beypilot "
-        "does not look for updates itself.",
+        "Download the file for your computer. For an update, download the new version and replace the old one: Beypilot "
+        "does not look for updates itself. SoluxHub, the DevSolux launcher, also installs and updates Beypilot on every "
+        "system, but it is not publicly available yet.",
         "| System | File |\n| --- | --- |\n"
         f"| Mac with Apple silicon, macOS 14 or newer | `{app}-{version}-macos-aarch64.dmg` |\n"
         f"| Windows, Intel or AMD | `{app}-{version}-windows-x64.exe` |\n"
