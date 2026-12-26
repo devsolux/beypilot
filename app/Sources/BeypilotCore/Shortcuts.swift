@@ -56,7 +56,7 @@ public struct Shortcut: Codable, Equatable, Hashable, Sendable {
         self.init(keyCode: key, modifiers: mods)
     }
 
-    /// Push to talk, unchanged since 0.1: hold ⌃Space.
+    /// Push to talk: hold ⌃Space.
     public static let defaultTalk = Shortcut(keyCode: 49, modifiers: [.control])
     /// Open the command box from any app: ⇧⌘Space. Not ⌃⇧Space (the talk
     /// shortcut where macOS holds ⌃Space for input sources), not ⌃⌥ (the
