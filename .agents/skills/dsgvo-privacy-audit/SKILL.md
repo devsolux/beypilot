@@ -51,7 +51,8 @@ Keep these facts in view; confirm the legal reading with counsel.
   frame, Private mode (one app only, fails closed), password-field blackout,
   the provider allow-list (`src/beypilot/safety/egress.py`), key redaction
   (`src/beypilot/redact.py`), no telemetry (`src/beypilot/telemetry.py`),
-  no update check in the app (SoluxHub updates it on the Mac), the brain on loopback only.
+  no update check in the app (only SoluxHub installs and updates it), the brain on
+  loopback only.
 
 ## Workflow
 

@@ -108,7 +108,7 @@ Only the maintainer releases, in this order:
 
 ```bash
 make set-version V=1.1.0      # pyproject.toml and every copy
-# CHANGELOG.md: rename "Unreleased" to ## [1.1.0] - YYYY-MM-DD
+# CHANGELOG.md: a section ## [1.1.0] - YYYY-MM-DD on top ("Unreleased" renamed, if there is one)
 git commit -am "Release 1.1.0"   # without [skip ci] or a similar mark
 make release-check            # the full set, on exactly this commit
 make release-tag              # refuses without a passed check of this commit
@@ -140,6 +140,17 @@ everything and keeps the files as artifacts for five days, but never touches a
 release, also when it is started on a tag. It does not get the signing secrets.
 A dry run on `main` also fills the caches that a release reads. It uses GitHub
 minutes, so start it only when it is needed.
+
+**How a release reaches people.** The files are stored in this repository's
+GitHub releases and nowhere else. DevSolux Studio (devsolux.com) reads the list
+of releases, tells SoluxHub which version exists and redirects a download to
+the file on GitHub. SoluxHub asks only Studio, checks the file's Sigstore
+bundle, asks the person, and installs or updates the app. Studio proves
+nothing: without a bundle from this repository's release workflow SoluxHub
+installs no file. It never replaces an app with the same or a lower version.
+Beypilot itself has no part in this. People can also download the files from
+the release page; SoluxHub is not publicly available yet, so texts for them
+name the download first.
 
 **To withdraw a version**, mark its release as a prerelease on GitHub and
 publish a higher version. SoluxHub offers the newest stable release and never
@@ -197,7 +208,7 @@ A fork where Sigstore refuses to sign may set the repository secrets
 | Additional files | `Beypilot-<version>-sbom.spdx.json` (bill of materials), `Beypilot-<version>-homebrew-cask.rb` |
 | Signing secrets | the GitHub environment `release` |
 | Registries and servers | none. The website is GitHub Pages from `main`, folder `docs/`, which GitHub publishes on every push without a workflow |
-| Updates | SoluxHub on every system, or a new download. Beypilot has no updater |
+| Updates | SoluxHub on every system, through DevSolux Studio, or a new download by hand. Beypilot has no update logic |
 
 ## Icons
 

@@ -51,6 +51,12 @@ part you touched. That is enough for a commit and a push.
 - Release, only when the owner asks for it: set version and changelog, commit, `make release-check`, `make release-tag`, push the branch, push only this tag. Stop if a check fails.
 - GitHub Actions is only for releases and deployments. Never add a trigger for branches, pull requests or a schedule.
 
+## Installation and updates
+
+- Only SoluxHub installs and updates this app. It gets versions and downloads from DevSolux Studio, and the files are in this repository's GitHub releases.
+- The app has no update logic of its own. Add none: no updater, no check for new versions, no update key, no `latest.json`.
+- SoluxHub accepts a file only with its exact name, its Sigstore bundle from this repository's release workflow, the app ID and the version of the tag. Never change these without a new contract.
+
 ## Hard rules
 
 1. **Dry-run stays the default.** Anything that posts input goes through
@@ -106,7 +112,7 @@ part you touched. That is enough for a commit and a push.
   a release for a pushed `v*` tag; a manual start is a dry run.
   `make ci-workflows` checks the policy (triggers, pins, permissions).
 - **Release files:** their names are in `scripts/release/files.py`, nowhere
-  else. SoluxHub installs them and holds the only updater; Beypilot has none.
+  else.
 - **Website:** one page, `docs/index.html`, checked by
   `tests/test_site_facts.py`. It describes Beypilot on its own terms, with no
   comparisons to other products.
