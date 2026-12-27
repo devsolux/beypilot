@@ -45,6 +45,7 @@ let package = Package(
         .executable(name: "BeypilotApp", targets: ["BeypilotApp"]),
         .executable(name: "beypilot-client", targets: ["beypilot-client"]),
         .executable(name: "FixtureApp", targets: ["FixtureApp"]),
+        .executable(name: "ReleaseNotesTool", targets: ["ReleaseNotesTool"]),
     ],
     targets: [
         // Pure Foundation: protocol, parser, mapping, event planning, kill switch.
@@ -74,13 +75,15 @@ let package = Package(
         ),
         .executableTarget(name: "beypilot-client", dependencies: ["BeypilotCore", "BeypilotClient"], swiftSettings: v5),
         .executableTarget(name: "FixtureApp", swiftSettings: v5),
+        // Runs while the app is packed (scripts/bundle.sh); never shipped.
+        .executableTarget(name: "ReleaseNotesTool", dependencies: ["BeypilotCore"], swiftSettings: v5),
         // Lets every test compare a `Message` with its English words.
         .target(name: "BeypilotTestSupport", dependencies: ["BeypilotCore"], path: "Tests/BeypilotTestSupport", swiftSettings: v5),
         .testTarget(
             name: "BeypilotAppTests", dependencies: ["BeypilotApp", "BeypilotTestSupport"],
             swiftSettings: testSwift, linkerSettings: testLink),
         .testTarget(
-            name: "BeypilotCoreTests", dependencies: ["BeypilotCore", "BeypilotTestSupport"],
+            name: "BeypilotCoreTests", dependencies: ["BeypilotCore", "ReleaseNotesTool", "BeypilotTestSupport"],
             swiftSettings: testSwift, linkerSettings: testLink),
         .testTarget(
             name: "BeypilotClientTests", dependencies: ["BeypilotCore", "BeypilotClient", "BeypilotTestSupport"],

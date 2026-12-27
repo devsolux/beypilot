@@ -98,10 +98,11 @@ sign() {
   if [ -n "$SIGN_KC" ]; then codesign --keychain "$SIGN_KC" "$@"; else codesign "$@"; fi
 }
 
-echo "==> swift build -c $CONFIG (BeypilotApp, FixtureApp, beypilot-client)"
+echo "==> swift build -c $CONFIG (BeypilotApp, FixtureApp, beypilot-client, ReleaseNotesTool)"
 swift build -c "$CONFIG" --product BeypilotApp
 swift build -c "$CONFIG" --product FixtureApp
 swift build -c "$CONFIG" --product beypilot-client
+swift build -c "$CONFIG" --product ReleaseNotesTool
 BIN="$(swift build -c "$CONFIG" --show-bin-path)"
 
 make_app() {
@@ -123,6 +124,10 @@ make_app() {
     cp -R Resources/*.lproj "$app/Contents/Resources/"
     # The MIT License asks for its notice in every copy of the app.
     cp ../LICENSE "$app/Contents/Resources/LICENSE"
+    # What the About window shows: this version's section of the changelog, and
+    # nothing else of that file. Written anew on every build.
+    "$BIN/ReleaseNotesTool" ../CHANGELOG.md "$(plutil -extract CFBundleShortVersionString raw -o - "$plist")" \
+      "$app/Contents/Resources/release-notes.json"
   fi
   printf 'APPL????' > "$app/Contents/PkgInfo"
   if [ -n "$SIGN_ID" ]; then
