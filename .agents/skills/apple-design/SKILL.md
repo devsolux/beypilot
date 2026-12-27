@@ -27,6 +27,7 @@ control and a visible way to stop come before polish.
 | Onboarding and permissions | `Onboarding*.swift` |
 | Settings | `SettingsView.swift`, `ShortcutRecorder.swift`, `SpeechModel.swift` |
 | History and sharing | `HistoryView.swift`, `ShareView.swift` |
+| About, with the notes of this version | `AboutView.swift`; text from `CHANGELOG.md` (`app/Sources/ReleaseNotesTool/`) |
 | Pointer and drawing overlay | `app/Sources/BeypilotCore/Draw*.swift` |
 | Screenshots of real windows | `app/scripts/ui-shots.sh`, `app/scripts/draw-shots.sh` (output in `.scratch/ui/`) |
 

@@ -52,6 +52,6 @@ def test_people_see_the_same_notice_everywhere():
         "README.md",
         "docs/index.html",
         "docs/llms.txt",
-        "app/Sources/BeypilotApp/SettingsView.swift",
+        "app/Sources/BeypilotApp/AboutView.swift",
     ):
         assert NOTICE in (ROOT / path).read_text(encoding="utf-8"), path

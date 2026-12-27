@@ -116,6 +116,10 @@ git push origin main
 git push origin v1.1.0        # only this tag, never --tags
 ```
 
+The Mac app's About window shows the section of its own version and nothing else
+of the changelog. `app/scripts/bundle.sh` puts it into the app when it packs it,
+so a build whose version has no section says that there are no release notes.
+
 The tag starts the [Release workflow](.github/workflows/release.yml):
 
 1. `prepare` stops before anything is built unless the tag is

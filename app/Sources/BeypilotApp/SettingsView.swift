@@ -6,7 +6,7 @@ import SwiftUI
 /// lives in one pane; the window's title names the pane shown.
 struct SettingsView: View {
     enum Pane: String, CaseIterable, Identifiable {
-        case general, voice, models, safety, shortcuts, privacy, about
+        case general, voice, models, safety, shortcuts, privacy
         var id: String { rawValue }
         var title: Message {
             switch self {
@@ -16,7 +16,6 @@ struct SettingsView: View {
             case .safety: return Message("Safety")
             case .shortcuts: return Message("Shortcuts")
             case .privacy: return Message("Privacy")
-            case .about: return Message("About")
             }
         }
         var icon: String {
@@ -27,7 +26,6 @@ struct SettingsView: View {
             case .safety: return "shield.fill"
             case .shortcuts: return "command"
             case .privacy: return "lock.fill"
-            case .about: return "info"
             }
         }
     }
@@ -64,7 +62,6 @@ struct SettingsView: View {
                 case .privacy: privacy
                 case .shortcuts: shortcuts
                 case .voice: voice
-                case .about: about
                 }
             }
             .formStyle(.grouped)
@@ -123,6 +120,7 @@ struct SettingsView: View {
                         .accessibilityHint(L("Opens the first-run setup from the start. Your settings and consent stay."))
                 }
             }
+            reportSection
         }
     }
 
@@ -587,25 +585,13 @@ struct SettingsView: View {
         }
     }
 
-    var about: some View {
-        Form {
-            Section {
-                HStack(spacing: 12) {
-                    DropMark(size: 36)
-                    VStack(alignment: .leading) {
-                        Text("Beypilot").font(T.title)
-                        Text(L("Version {version}. Open source, model-agnostic.", ["version": .code(Beypilot.version)])).font(T.callout).foregroundStyle(P.ink2)
-                        Text(L("Copyright (c) DevSolux (www.devsolux.com). MIT License.")).font(T.caption).foregroundStyle(P.ink2)
-                    }
-                }
+    var reportSection: some View {
+        Section(header: FormHeader(L("Something not working?"))) {
+            HStack {
+                Button(L("Copy a report")) { reportNote = state.pasteboard.write(state.diagnosticReport()) ? Message("Copied") : Message("Could not copy") }
+                if let reportNote { Text(reportNote).font(T.caption).foregroundStyle(P.ink2) }
             }
-            Section(header: FormHeader(L("Something not working?"))) {
-                HStack {
-                    Button(L("Copy a report")) { reportNote = state.pasteboard.write(state.diagnosticReport()) ? Message("Copied") : Message("Could not copy") }
-                    if let reportNote { Text(reportNote).font(T.caption).foregroundStyle(P.ink2) }
-                }
-                Text(DiagnosticReport.contents).font(T.callout).foregroundStyle(P.ink2)
-            }
+            Text(DiagnosticReport.contents).font(T.callout).foregroundStyle(P.ink2)
         }
     }
 }

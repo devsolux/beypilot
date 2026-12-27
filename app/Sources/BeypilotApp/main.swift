@@ -41,6 +41,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let main = NSMenu()
         let appItem = NSMenuItem()
         let appMenu = NSMenu()
+        appMenu.addItem(withTitle: L("About Beypilot"), action: #selector(openAboutWindow), keyEquivalent: "").target = target
+        appMenu.addItem(.separator())
         appMenu.addItem(withTitle: L("Settings…"), action: #selector(openSettingsWindow), keyEquivalent: ",").target = target
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: L("Quit Beypilot"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
@@ -83,6 +85,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     func showLanguage() {
         installMenu()
         for (name, w) in windows where name != "settings" { w.title = AppWindows.title(name).text }  // Settings names its pane
+        (windows["about"] as? AboutWindow)?.fit()  // a longer translation can take another line
         commandPanel?.setAccessibilityLabel(L("Beypilot command box"))
         refreshIndicator()
     }
@@ -401,6 +404,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let m = NSMenu()
         m.userInterfaceLayoutDirection = .shown
         m.autoenablesItems = false
+        let about = NSMenuItem(title: L("About Beypilot"), action: #selector(openAboutWindow), keyEquivalent: "")
+        about.target = self
+        m.addItem(about)
+        m.addItem(.separator())
         let settings = NSMenuItem(title: L("Settings…"), action: #selector(openSettingsWindow), keyEquivalent: ",")
         settings.target = self
         m.addItem(settings)
@@ -414,6 +421,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     @objc func openSettingsWindow() { show("settings") }
     @objc func openHistoryWindow() { show("history") }
+    @objc func openAboutWindow() { show("about") }
 
     func show(_ name: String) {
         popover.performClose(nil)
@@ -439,12 +447,17 @@ enum AppWindows {
         switch name {
         case "settings": return Message("Settings")
         case "history": return Message("History")
+        case "about": return Message("About Beypilot")
         case "disclosure": return Message("What Beypilot sends")
         default: return Message(verbatim: "Beypilot")
         }
     }
 
     static func make(_ name: String, state: AppState, onboardingDone: @escaping () -> Void = {}) -> NSWindow {
+        if name == "about" {
+            let file = Bundle.main.resourceURL?.appendingPathComponent(ReleaseNotes.fileName)
+            return AboutWindow(state: state, notes: ReleaseNotes.load(from: file, running: Beypilot.version))
+        }
         let view: AnyView
         var style: NSWindow.StyleMask = [.titled, .closable, .miniaturizable]
         switch name {

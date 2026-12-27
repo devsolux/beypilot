@@ -197,7 +197,7 @@ The Mac app names the services that receive your data before it shares your scre
 
 ## The macOS app
 
-Beypilot lives in the menu bar. Click its icon to type a request, change modes or open Settings. You can change the talk shortcut in **Settings → Shortcuts**.
+Beypilot lives in the menu bar. Click its icon to type a request, change modes or open Settings. You can change the talk shortcut in **Settings → Shortcuts**. Control-click the icon and choose **About Beypilot** to see the version and what is new in it.
 
 The app is available in English, German, Turkish, Spanish, French and Arabic. It follows the preferred languages of your Mac and uses English when it has none of them. To choose one yourself, open **Settings → General → Language**. This does not change the language you speak to Beypilot in, which is under [Voice](#language).
 

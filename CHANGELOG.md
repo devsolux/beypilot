@@ -21,6 +21,7 @@ First release.
 - Live mode (preview) for a continuous conversation, with Google Gemini Live by default.
 - Notes for one app, sent with tasks for that app.
 - Safety checks on your computer for every proposed action: Esc twice to stop, confirmations before sending, deleting, paying or entering credentials, password-field masking on Mac, and Private mode, which shares one app only.
+- About Beypilot in the Mac app's menu shows the version and what is new in it, from the app itself and without a connection.
 - A consent screen that names every service before your screen is shared. Beypilot sends no telemetry.
 - The `beypilot` command line (`run`, `serve`, `doctor`) and an MCP server (`beypilot mcp`) that lets other agents request screenshots, start tasks and send commands.
 

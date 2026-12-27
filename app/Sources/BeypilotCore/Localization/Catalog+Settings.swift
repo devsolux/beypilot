@@ -46,13 +46,6 @@ extension Catalog {
             fr: "Confidentialité",
             ar: "الخصوصية"),
         Entry(
-            "About",
-            de: "Info",
-            tr: "Hakkında",
-            es: "Acerca de",
-            fr: "À propos",
-            ar: "حول"),
-        Entry(
             "Language",
             de: "Sprache",
             tr: "Dil",
@@ -612,20 +605,6 @@ extension Catalog {
             es: "El cerebro no ha respondido. Inténtalo de nuevo en un momento.",
             fr: "Le cerveau n’a pas répondu. Réessayez dans un instant.",
             ar: "لم يُجب العقل. حاول مرة أخرى بعد قليل."),
-        Entry(
-            "Version {version}. Open source, model-agnostic.",
-            de: "Version {version}. Open Source, mit jedem Modell.",
-            tr: "Sürüm {version}. Açık kaynak, her modelle çalışır.",
-            es: "Versión {version}. Código abierto, compatible con cualquier modelo.",
-            fr: "Version {version}. Open source, compatible avec tous les modèles.",
-            ar: "الإصدار {version}. مفتوح المصدر، ويعمل مع أي نموذج."),
-        Entry(
-            "Copyright (c) DevSolux (www.devsolux.com). MIT License.",
-            de: "Copyright (c) DevSolux (www.devsolux.com). MIT-Lizenz.",
-            tr: "Telif hakkı (c) DevSolux (www.devsolux.com). MIT Lisansı.",
-            es: "Copyright (c) DevSolux (www.devsolux.com). Licencia MIT.",
-            fr: "Copyright (c) DevSolux (www.devsolux.com). Licence MIT.",
-            ar: "حقوق النشر (c) DevSolux (www.devsolux.com). رخصة MIT."),
         Entry(
             "Something not working?",
             de: "Etwas funktioniert nicht?",
