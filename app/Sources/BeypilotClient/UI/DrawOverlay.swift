@@ -391,8 +391,11 @@ public final class DrawOverlayController {
         return r.origin
     }
 
+    /// A drawing is about to go on `window`, which is at `origin` now. The
+    /// ones already on it catch up first, so that from here on every one of
+    /// them moves by the same distance. Called before the new one is added.
     func anchor(window: UInt32, origin: CGPoint) {
-        if windowOrigins[window] == nil { windowOrigins[window] = origin }
+        apply(origins: [(window, origin)], frames: [])
     }
 
     /// 8 times a second, off the main thread: did a window or element move?

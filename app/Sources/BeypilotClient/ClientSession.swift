@@ -1273,6 +1273,7 @@ public final class ClientSession {
                 }
                 let item = DrawItem(spec: spec, place: place, start: start, drawTime: drawTime, window: win?.id,
                                     onElement: element != nil)
+                if let w = win { o.drawing.anchor(window: w.id, origin: w.origin) }
                 do {
                     try store.add(item, element: element?.node)
                 } catch DrawError.limit(let why) {
@@ -1282,7 +1283,6 @@ public final class ClientSession {
                     done(ExecOutcome(ok: false, error: "draw_limit", via: "none"))
                     return
                 }
-                if let w = win { o.drawing.anchor(window: w.id, origin: w.origin) }
                 self.events.guide(GuideMark(kind: spec.shape.rawValue,
                                             point: spec.shape == .arrow || spec.shape == .line ? place.points.last : place.anchor,
                                             rect: place.rect, label: spec.text))

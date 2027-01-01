@@ -223,4 +223,32 @@ import Testing
         let image = DrawShots.render(view, size: CGSize(width: 600, height: 400), scale: 1)
         #expect(image != nil && image!.width == 600)
     }
+
+    /// A window moved while nothing was drawn on it: the next drawing is
+    /// placed on it where it is now, and stays there.
+    @Test func aNewDrawingStaysOnItsTargetAfterTheWindowMoved() async throws {
+        let (s, done, _) = session()
+        let draw = try #require(s.overlay?.drawing)
+        var origin = CGPoint(x: 100, y: 50)
+        s.drawLookup = { _, _, window in (window ? (id: 9, origin: origin, pid: 1) : nil, []) }
+        func track() { draw.apply(origins: [(9, origin)], frames: []) }
+        await run(s, done, ["box 100 100 200 100"])
+        track()
+        draw.store.clear(byUser: false)  // faded
+        origin.x += 300
+        await run(s, done, ["box 700 100 100 100"])
+        let placed = try #require(draw.store.items.first?.place.rect)
+        track()
+        #expect(draw.store.items.first?.place.rect == placed)
+        // From then on it follows the window.
+        origin.x += 40
+        track()
+        #expect(draw.store.items.first?.place.rect == placed.offsetBy(dx: 40, dy: 0))
+        // A second one, drawn before the tracker saw the next move: both end up right.
+        origin.x -= 90
+        await run(s, done, ["box 20 20 100 100"])
+        let second = try #require(draw.store.items.last?.place.rect)
+        track()
+        #expect(draw.store.items.map(\.place.rect) == [placed.offsetBy(dx: -50, dy: 0), second])
+    }
 }
