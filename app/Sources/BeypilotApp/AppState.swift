@@ -48,6 +48,74 @@ struct TaskRecord: Identifiable, Codable, Equatable {
     var landed: Bool { state == "done" }
 }
 
+/// Push to talk pressed before the session is open (the brain is still
+/// starting): what was said waits here, in memory only, and goes out first
+/// thing once it is. The microphone's thread adds to it while the main thread
+/// starts, ends, sends and drops it: one lock.
+final class WaitingTalk: @unchecked Sendable {
+    private let lock = NSLock()
+    private var waiting = false
+    private var chunks: [(pcm: Data, seq: UInt32)] = []
+    private var bytes = 0
+    private var releasedAt: CGPoint?
+
+    var isWaiting: Bool { lock.withLock { waiting } }
+
+    func begin() {
+        lock.withLock {
+            reset()
+            waiting = true
+        }
+    }
+
+    /// False when nothing waits: the chunk goes straight to the session.
+    func keep(_ pcm: Data, seq: UInt32) -> Bool {
+        lock.withLock {
+            guard waiting else { return false }
+            if bytes + pcm.count <= SpeechFallback.maxBytes {
+                chunks.append((pcm, seq))
+                bytes += pcm.count
+            }
+            return true
+        }
+    }
+
+    /// The keys were let go with the pointer at `p`. False when nothing waits.
+    func release(at p: CGPoint) -> Bool {
+        lock.withLock {
+            if waiting { releasedAt = p }
+            return waiting
+        }
+    }
+
+    /// Under the lock, so the microphone's next chunk comes after these.
+    func send(to s: ClientSession) {
+        lock.withLock {
+            guard waiting else { return }
+            s.beginTalk()
+            chunks.forEach { s.sendAudio($0.pcm, seq: $0.seq) }
+            if let p = releasedAt { s.endAudio(pointer: p) }
+            reset()
+        }
+    }
+
+    /// False when nothing waited.
+    @discardableResult
+    func drop() -> Bool {
+        lock.withLock {
+            defer { reset() }
+            return waiting
+        }
+    }
+
+    private func reset() {
+        waiting = false
+        chunks = []
+        bytes = 0
+        releasedAt = nil
+    }
+}
+
 /// A request waiting for the brain. A string literal is a typed request.
 struct PendingText: Equatable, ExpressibleByStringLiteral {
     var text: String
@@ -467,6 +535,7 @@ final class AppState: ObservableObject {
         didSet { defaults.set(settingsPane.rawValue, forKey: "settingsPane") }
     }
     var session: ClientSession?
+    let waitingTalk = WaitingTalk()
     let mic: any MicrophoneStreaming
     var audioSeq: UInt32 = 0
     /// Monotonic clock for the microphone arrival watchdog; replaced in tests.
@@ -914,6 +983,7 @@ final class AppState: ObservableObject {
 
     func failPending(_ why: Message) {
         pendingText.removeAll()
+        if dropWaitingTalk() { notify(CompanionNotice(short: Message("Can't reach the brain"), full: why), state: .error) }
         if firstLook {
             firstLookState = .failed(why)
             endFirstLook()
@@ -1006,10 +1076,16 @@ final class AppState: ObservableObject {
                 return
             }
             self.rememberedTaskIDs.removeAll()
+            // Esc twice while it opened: what waited for the session is over, as with Stop.
+            if s.stopped {
+                self.pendingText.removeAll()
+                self.dropWaitingTalk()
+            }
             if !self.firstLook { self.sendMemory() }  // before any queued request, so its plan gets it
             let queued = self.pendingText
             self.pendingText.removeAll()
             queued.forEach { self.session?.sendText($0.text, replay: $0.replay) }
+            self.waitingTalk.send(to: s)
             if self.reconnectAttempt > 0 {  // back after a drop: say so
                 self.reconnectAttempt = 0
                 self.notify(.reconnected, state: .done)
@@ -1214,6 +1290,7 @@ final class AppState: ObservableObject {
 
     func stop() {
         pendingText.removeAll()  // a request still waiting for the brain is dropped too
+        dropWaitingTalk()
         session?.userStop()
         cancelFirstLook(Message("Stopped before it finished."))
     }
@@ -1250,7 +1327,9 @@ final class AppState: ObservableObject {
             guard current == gen else { return }
             if requiresLive && !self.live { return }
             self.audioSeq &+= 1
-            self.session?.sendAudio(c, seq: self.audioSeq)
+            if requiresLive || !self.waitingTalk.keep(c, seq: self.audioSeq) {
+                self.session?.sendAudio(c, seq: self.audioSeq)
+            }
             self.noteAudio(gen, at: self.audioClock())
         }
         stopAudioWatch?()
@@ -1390,7 +1469,11 @@ final class AppState: ObservableObject {
             notify(CompanionNotice(short: problem.short, full: problem.full), state: .error)
             return
         }
-        if session == nil || status != .connected { connect() }
+        if session == nil || status != .connected {
+            waitingTalk.begin()
+            if status != .connecting { connect() }
+            guard waitingTalk.isWaiting else { return }  // no brain to talk to: failPending said so
+        }
         session?.resumeInput()
         mic.deviceID = chosenMicrophone
         session?.beginTalk()
@@ -1401,6 +1484,7 @@ final class AppState: ObservableObject {
             overlay.model.set(state: .listening)
         } catch {
             endAudioCapture()
+            waitingTalk.drop()
             overlay.model.showError(Message("Microphone unavailable"))
         }
     }
@@ -1410,8 +1494,22 @@ final class AppState: ObservableObject {
         mic.stop()
         endAudioCapture()
         listening = false
-        session?.endAudio()
+        if !waitingTalk.release(at: Displays.pointer) { session?.endAudio() }
         overlay.model.set(state: .thinking)
+    }
+
+    /// Speech still waiting for a session is not sent: the microphone closes
+    /// too. False when none waited.
+    @discardableResult
+    private func dropWaitingTalk() -> Bool {
+        guard waitingTalk.drop() else { return false }
+        if listening {
+            mic.stop()
+            endAudioCapture()
+            listening = false
+        }
+        overlay.model.set(state: .idle)
+        return true
     }
 
     // MARK: - Companion: microphone, answer, memory

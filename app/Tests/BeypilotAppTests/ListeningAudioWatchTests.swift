@@ -1,6 +1,6 @@
 import Foundation
-import BeypilotClient
-import BeypilotCore
+@testable import BeypilotClient
+@testable import BeypilotCore
 import Testing
 @testable import BeypilotApp
 import BeypilotTestSupport
@@ -347,4 +347,107 @@ private func runOverlayErrorReset(_ state: AppState) {
     mic.emit(Data(repeating: 0, count: 1920))  // nor does the recovery
     #expect(state.overlay.model.state == .waiting && state.overlay.model.confirm != nil)
     state.endLive(notify: false)
+}
+
+// MARK: - Push to talk before the session is open
+
+/// Never asked: with one set, the session keeps the audio it sent (`talkPCM`).
+private final class UnusedRecognizer: OnDeviceRecognizer {
+    func supportsOnDevice(_ locale: Locale) -> Bool { false }
+    func authorize() async -> Bool { false }
+    func transcribe(_ pcm: Data, locale: Locale) async throws -> String { "" }
+}
+
+/// A mode change closed the session and the brain is still starting; `answer` is its outcome.
+@MainActor
+private func stateWithoutASession(_ mic: FakeMic) -> (AppState, answer: (BrainProcess.Outcome) -> Void) {
+    let state = watchState(mic)
+    state.autoStartBrain = true
+    state.brainURL = "ws://127.0.0.1:8765/v1/session"
+    var done: ((BrainProcess.Outcome) -> Void)?
+    state.ensureBrain = { _, d in done = d }
+    state.mode = .guide
+    #expect(state.session == nil)
+    return (state, { done?($0) })
+}
+
+/// The new session opens (never started, so nothing connects anywhere); returns what it sends.
+@MainActor
+private func openSession(_ state: AppState, whileOpening: (ClientSession) -> Void = { _ in }) -> (ClientSession, () -> [Envelope]) {
+    var cfg = SessionConfig()
+    cfg.onDeviceSpeech = UnusedRecognizer()
+    let s = ClientSession(config: cfg)
+    var sent: [Envelope] = []
+    s.connection.sentTap = { sent.append($0) }
+    state.session = s
+    state.wire(s)
+    whileOpening(s)
+    s.events.connected(SessionCreated(session: "s2", provider: "openai:gpt-6-luna", decider: "local", stt: "off", voice_local: false))
+    return (s, { sent })
+}
+
+@MainActor @Test func speechBeforeTheSessionIsOpenIsSentOnceItIs() {
+    let mic = FakeMic()
+    let (state, _) = stateWithoutASession(mic)
+    state.startListening()
+    #expect(state.listening)
+    mic.emit(Data([1, 0]))
+    mic.emit(Data([2, 0]))
+    let (s, sent) = openSession(state)
+    #expect(s.talkPCM == Data([1, 0, 2, 0]))
+    mic.emit(Data([3, 0]))  // the keys are still held
+    #expect(s.talkPCM == Data([1, 0, 2, 0, 3, 0]))
+    #expect(!sent().contains { $0.type == EventType.inputAudioEnd })
+    state.stopListening()
+    #expect(sent().filter { $0.type == EventType.inputAudioEnd }.count == 1)
+}
+
+@MainActor @Test func speechThatEndedBeforeTheSessionIsOpenIsSentToo() {
+    let mic = FakeMic()
+    let (state, _) = stateWithoutASession(mic)
+    state.startListening()
+    mic.emit(Data([1, 0]))
+    state.stopListening()
+    let (s, sent) = openSession(state)
+    #expect(s.talkPCM == Data([1, 0]))
+    #expect(sent().filter { $0.type == EventType.inputAudioEnd }.count == 1)
+    // Sent once: a later session gets nothing of it.
+    let (next, nextSent) = openSession(state)
+    #expect(next.talkPCM.isEmpty && !nextSent().contains { $0.type == EventType.inputAudioEnd })
+}
+
+@MainActor @Test func stopDropsSpeechThatStillWaits() {
+    let mic = FakeMic()
+    let (state, _) = stateWithoutASession(mic)
+    state.startListening()
+    mic.emit(Data([1, 0]))
+    state.stopListening()
+    state.stop()
+    let (s, sent) = openSession(state)
+    #expect(s.talkPCM.isEmpty && !sent().contains { $0.type == EventType.inputAudioEnd })
+}
+
+/// The same for Esc twice while the session opens, and for a typed request.
+@MainActor @Test func escTwiceWhileTheSessionOpensDropsWhatWaits() {
+    let mic = FakeMic()
+    let (state, _) = stateWithoutASession(mic)
+    state.startListening()
+    mic.emit(Data([1, 0]))
+    state.stopListening()
+    state.pendingText = ["scroll down"]
+    let (s, sent) = openSession(state) { $0.userInput(.killAll) }
+    #expect(s.talkPCM.isEmpty && s.stopped && state.pendingText.isEmpty)
+    #expect(!sent().contains { $0.type == EventType.inputAudioEnd || $0.type == EventType.inputTextAppend })
+}
+
+@MainActor @Test(arguments: [true, false]) func speechWithNoBrainToGoToSaysSo(held: Bool) {
+    let mic = FakeMic()
+    let (state, answer) = stateWithoutASession(mic)
+    state.startListening()
+    mic.emit(Data([1, 0]))
+    if !held { state.stopListening() }
+    answer(.failed("The brain could not start."))
+    #expect(!state.listening && mic.stops == 1)
+    #expect(state.overlay.model.state == .error)
+    #expect(state.answerIsProblem && state.answer?.contains("The brain could not start.") == true)
 }
