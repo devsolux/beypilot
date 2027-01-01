@@ -252,7 +252,12 @@ class GeminiInteractionsBackend:
             if self._ws is None:
                 raise ProviderError("Gemini Live WebSocket is not connected")
         async with self._lock:
-            await self._ws.send(json.dumps(payload, separators=(",", ":")))
+            ws = self._ws
+            if ws is None:
+                # A reconnect closed the socket while this send waited behind
+                # another one: an error LiveAgent knows, so only this is lost.
+                raise ProviderError("Gemini Live WebSocket is not connected")
+            await ws.send(json.dumps(payload, separators=(",", ":")))
         self.last_send_at = self._clock()
 
     async def _keep_alive(self) -> None:

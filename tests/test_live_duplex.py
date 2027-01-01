@@ -634,3 +634,53 @@ def test_a_socket_that_closes_under_a_send_does_not_end_the_microphone():
         pump.cancel()
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("protocol", ["gemini-live", "interactions"])
+def test_a_send_that_waits_behind_a_frame_survives_a_socket_rotation(protocol):
+    """The microphone waits while a large frame goes out on a slow uplink. A
+    rotation then takes the socket away, and the waiting chunk met None: an
+    AttributeError ended the microphone for the rest of the session."""
+    from beypilot.live.agent import LiveAgent
+    from beypilot.live.gemini import GeminiLiveBackend
+    from beypilot.providers.gemini_live import GeminiLiveSession
+
+    async def run():
+        uplink = asyncio.Event()
+
+        class Slow(FakeSocket):
+            async def send(self, raw):
+                await uplink.wait()
+                await super().send(raw)
+
+        old, new = Slow(), FakeSocket()
+        if protocol == "gemini-live":
+            b = GeminiLiveBackend(api_key=KEY)
+            holder = b.session = GeminiLiveSession(model=b.model, api_key=KEY)
+        else:
+            holder = b = backend()[0]
+        holder._ws = old
+        buf = BytesIO()
+        Image.new("RGB", (64, 40)).save(buf, "JPEG")
+        s = Session(Config(provider="fake:scripted", decider="local", grounder=""), ws=AsyncMock())
+        agent = LiveAgent(s, b, None, None)
+        frame = asyncio.create_task(b.send_frame(Frame(buf.getvalue(), 64, 40, 0.0)))
+        await asyncio.sleep(0)
+        pump = asyncio.create_task(agent._audio())
+        agent.feed_audio(pcm(480))
+        await asyncio.sleep(0.01)  # it waits for the frame
+        holder._ws = None  # what a rotation does first
+        uplink.set()
+        await frame
+        async with asyncio.timeout(3):
+            while not agent.metrics.errors and not pump.done():
+                await asyncio.sleep(0.01)
+        assert not pump.done() and agent.metrics.errors == ["send dropped: ProviderError"]
+        holder._ws = new
+        agent.feed_audio(pcm(480))
+        async with asyncio.timeout(3):
+            while not new.sent:
+                await asyncio.sleep(0.01)
+        pump.cancel()
+
+    asyncio.run(run())

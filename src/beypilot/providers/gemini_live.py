@@ -335,7 +335,12 @@ class GeminiLiveSession:
         if self._ws is None:
             raise ProviderError("Gemini Live WebSocket is not connected")
         async with self._send_lock:
-            await self._ws.send(json.dumps(payload))
+            ws = self._ws
+            if ws is None:
+                # A rotation closed the socket while this send waited behind
+                # another one: an error LiveAgent knows, so only this is lost.
+                raise ProviderError("Gemini Live WebSocket is not connected")
+            await ws.send(json.dumps(payload))
         self.last_send_at = self._clock()
 
     async def send_tool_response(self, responses: Sequence[Mapping[str, Any]]) -> None:
