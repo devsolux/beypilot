@@ -154,14 +154,14 @@ fn xvfb_end_to_end() {
     wait_for("the press", || status("BEYPILOT_FIXTURE_STATUS")["pressed"] == 1);
     assert_eq!(ax.act(target, &el("Name"), &AxAction::Focus), Ok("ax-focus"));
     assert_eq!(
-        ax.act(target, &el("Name"), &AxAction::Insert("Ada".into())),
+        ax.act(target, &el("Name"), &AxAction::Insert("Größe".into())),
         Ok("ax-insert")
     );
     wait_for("the text", || {
         status("BEYPILOT_FIXTURE_STATUS")["name"]
             .as_str()
             .unwrap_or("")
-            .contains("Ada")
+            .contains("Größe")
     });
     assert_eq!(
         status("BEYPILOT_OTHER_STATUS")["pressed"],

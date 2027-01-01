@@ -209,6 +209,21 @@ pub fn press_action_index(
         .map(|i| i as i32)
 }
 
+/// The length InsertText wants for all of `text`, by the application's
+/// ToolkitName. AT-SPI documents bytes of UTF-8, and its ATK bridge, GTK 3,
+/// GTK 4's text view and LibreOffice read it so: fewer cut the text (GTK 4's
+/// entry and Firefox ignore it). Qt 5 and 6 resize their UTF-16 string to it:
+/// bytes would add undefined characters after "größe", and -1 empties it. So
+/// no one number is right for both.
+pub fn insert_length(text: &str, toolkit: &str) -> i32 {
+    let length = if toolkit == "Qt" {
+        text.encode_utf16().count()
+    } else {
+        text.len()
+    };
+    length as i32
+}
+
 /// One listed element and the object it came from (for acting on it).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Listed {
@@ -383,6 +398,17 @@ pub mod tests {
     use super::*;
     use beypilot_client_core::privacy::element_table;
     use std::collections::HashMap;
+
+    #[test]
+    fn inserted_text_is_measured_as_the_toolkit_reads_it() {
+        // (text, bytes, UTF-16 units)
+        for (text, bytes, units) in [("Ada", 3, 3), ("größe", 7, 5), ("a👍", 5, 3), ("", 0, 0)] {
+            for toolkit in ["gtk", "GTK", "Gecko", ""] {
+                assert_eq!(insert_length(text, toolkit), bytes, "{text} in {toolkit}");
+            }
+            assert_eq!(insert_length(text, "Qt"), units, "{text} in Qt");
+        }
+    }
 
     #[test]
     fn a_press_is_found_whatever_the_desktop_language() {
