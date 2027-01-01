@@ -296,7 +296,8 @@ def test_gemini_stt_mocked(monkeypatch):
         seen["key"] = req.headers.get("x-goog-api-key")
         body = json.loads(req.content)
         seen["mime"] = body["contents"][0]["parts"][0]["inline_data"]["mime_type"]
-        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": "open settings"}]}}]})
+        content = {"parts": [{"text": "open settings"}]}
+        return httpx.Response(200, json={"candidates": [{"content": content, "finishReason": "STOP"}]})
 
     mock_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     try:
@@ -310,6 +311,38 @@ def test_gemini_stt_mocked(monkeypatch):
     assert seen["url"].endswith("/models/gemini-3.5-flash-lite:generateContent")
     assert seen["key"] == "test-key"
     assert seen["mime"] == "audio/wav"
+
+
+@pytest.mark.parametrize(
+    "reason, text", [("MAX_TOKENS", "Delete the draft, but only if"), ("MAX_TOKENS", ""), ("SAFETY", "Delete")]
+)
+def test_a_gemini_transcript_that_was_cut_off_is_never_the_request(monkeypatch, reason, text):
+    """The finish reason was ignored, so "Delete the draft, but only if" ran as
+    the whole request, and an empty one read as "No speech heard"."""
+    import httpx
+
+    from beypilot.audio import stt as stt_mod
+    from beypilot.audio.voice import stt_failure_reason
+    from beypilot.config import Config
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    asked = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        asked.append(json.loads(req.content)["generationConfig"]["maxOutputTokens"])
+        return httpx.Response(
+            200, json={"candidates": [{"content": {"parts": [{"text": text}]}, "finishReason": reason}]}
+        )
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as mock_client:
+            monkeypatch.setattr(stt_mod, "client", lambda _: mock_client)
+            await stt_mod.make_stt("gemini:gemini-3.5-flash-lite", Config()).transcribe(tone(0.1), RATE)
+
+    with pytest.raises(RuntimeError, match=rf"cut off \({reason}\): say it in shorter parts") as err:
+        asyncio.run(run())
+    assert stt_failure_reason(err.value) == "transcript cut off, say it in shorter parts"
+    assert asked[0] >= 2048  # push to talk records up to 120 s: well over 256 tokens
 
 
 def _stt_capture(monkeypatch, spec, env=None):

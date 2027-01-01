@@ -116,6 +116,13 @@ extension Catalog {
             fr: "Échec de la transcription. Saisissez-le.",
             ar: "فشل تحويل الكلام. جرّب الكتابة."),
         Entry(
+            "Transcript cut off. Say it in parts.",
+            de: "Text abgeschnitten. Sag es in Teilen.",
+            tr: "Metin kesildi. Parça parça söyle.",
+            es: "Texto cortado. Dilo por partes.",
+            fr: "Texte coupé. Dites-le par parties.",
+            ar: "انقطع النص. قله على أجزاء."),
+        Entry(
             "Speech service timed out. Try again.",
             de: "Sprachdienst antwortet nicht.",
             tr: "Ses servisi yanıt vermedi. Tekrar dene.",

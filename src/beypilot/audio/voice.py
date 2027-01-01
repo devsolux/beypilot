@@ -69,6 +69,8 @@ def stt_failure_reason(exc: BaseException) -> str:
         return f"HTTP {m.group(1)}"
     if "no API key" in text:
         return "no API key"
+    if "transcript was cut off" in text:
+        return "transcript cut off, say it in shorter parts"
     return type(exc).__name__
 
 

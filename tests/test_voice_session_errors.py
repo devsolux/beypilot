@@ -29,6 +29,7 @@ def session():
         (httpx.ConnectError("private address"), "reach"),
         (httpx.ReadError("private address"), "connection"),
         (RuntimeError("private provider detail"), "Transcription failed"),
+        (RuntimeError("the Gemini transcript was cut off (MAX_TOKENS): say it in shorter parts"), "cut off"),
     ],
 )
 def test_transcription_failure_and_retry(session, monkeypatch, failure, reason):

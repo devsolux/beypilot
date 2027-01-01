@@ -144,6 +144,7 @@ def _transcription_error(spec: str, exc: Exception) -> str:
         "timed out": "Speech service timed out. Try again.",
         "no server answered": "Cannot reach the speech service.",
         "network error": "Speech service connection failed.",
+        "transcript cut off, say it in shorter parts": "Transcript cut off. Say it in parts.",
     }.get(reason, "Transcription failed. Try typing.")
 
 

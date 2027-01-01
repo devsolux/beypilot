@@ -32,6 +32,7 @@ import httpx
 from ..config import Config, split_spec
 from ..language import language_name, normalize_language
 from ..providers._http import _safe_error_text, client
+from ..providers.base import ended_early
 from .local_speech import LocalSpeechError, LocalTranscription, is_local
 
 LOCAL_VENDOR = "whisper-local"
@@ -154,7 +155,9 @@ class GeminiTranscription:
                     ],
                 }
             ],
-            "generationConfig": {"temperature": 0.0, "maxOutputTokens": 256},
+            # Room for 120 s of speech in any language. Thinking counts too, and
+            # unused room costs nothing.
+            "generationConfig": {"temperature": 0.0, "maxOutputTokens": 4096},
         }
         t0 = time.perf_counter()
         resp = await client(self.base_url).post(
@@ -166,9 +169,16 @@ class GeminiTranscription:
         self.last_ms = (time.perf_counter() - t0) * 1000
         if resp.status_code >= 400:
             raise RuntimeError(f"STT HTTP {resp.status_code}: {_safe_error_text(resp.content, 200)}")
+        candidates = resp.json().get("candidates", [])
+        for cand in candidates:
+            if ended_early(reason := cand.get("finishReason")):
+                # Half a request can be another request: never pass it on.
+                raise RuntimeError(
+                    f"the Gemini transcript was cut off ({str(reason)[:40]}): say it in shorter parts, or type it"
+                )
         parts = [
             part.get("text", "")
-            for cand in resp.json().get("candidates", [])
+            for cand in candidates
             for part in cand.get("content", {}).get("parts", [])
             if part.get("text") and not part.get("thought")
         ]
