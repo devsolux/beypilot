@@ -12,7 +12,7 @@ use std::sync::mpsc::Sender;
 use std::time::Instant;
 
 use beypilot_client_core::backend::{Capture, Frame, Input};
-use beypilot_client_core::plan::PlannedEvent;
+use beypilot_client_core::plan::{Held, PlannedEvent};
 use beypilot_client_core::privacy::{CapturePlan, ProcessProbe, TargetBinding, WindowInfo};
 use beypilot_client_core::protocol::{DisplayInfo, Mode};
 use x11rb::connection::{Connection, RequestConnection};
@@ -585,9 +585,11 @@ impl Capture for X11Capture {
 // ------------------------------------------------------------------ drive-mode input
 
 /// XTest input for drive mode only: it moves the user's pointer and goes to
-/// the focused window. Refuses while the user holds a modifier.
+/// the focused window. Refuses while the user holds a modifier; keeps what
+/// the agent holds down, to leave it out of that check and to let go of it.
 pub struct XTestInput {
     x: X11,
+    held: Held,
 }
 
 impl XTestInput {
@@ -596,19 +598,17 @@ impl XTestInput {
             .extension_information(x11rb::protocol::xtest::X11_EXTENSION_NAME)
             .map_err(e)?
             .ok_or("the X server lacks XTest")?;
-        Ok(XTestInput { x })
+        Ok(XTestInput {
+            x,
+            held: Held::default(),
+        })
     }
 
     fn user_holds_modifier(&self) -> Result<bool, String> {
         let keys = self.x.conn.query_keymap().map_err(e)?.reply().map_err(e)?.keys;
-        for sym in keysyms::MODIFIERS {
-            for (code, _) in self.x.keycodes_for(sym)? {
-                if keys[(code / 8) as usize] & (1 << (code % 8)) != 0 {
-                    return Ok(true);
-                }
-            }
-        }
-        Ok(false)
+        input::user_holds_modifier(&self.held, &|sym| self.x.keycodes_for(sym), &|code| {
+            keys[(code / 8) as usize] & (1 << (code % 8)) != 0
+        })
     }
 
     fn fake(&self, kind: u8, detail: u8, x: i16, y: i16) -> Result<(), String> {
@@ -625,12 +625,7 @@ impl XTestInput {
         } else {
             xproto::KEY_RELEASE_EVENT
         };
-        if let Some((code, shift)) = self.x.keycodes_for(keysym)?.into_iter().min_by_key(|(_, s)| *s) {
-            let shift_code = if shift {
-                self.x.keycodes_for(0xffe1)?.first().map(|(c, _)| *c)
-            } else {
-                None
-            };
+        if let Some((code, shift_code)) = input::chord(keysym, &|sym| self.x.keycodes_for(sym))? {
             if let (Some(s), true) = (shift_code, press) {
                 self.fake(xproto::KEY_PRESS_EVENT, s, 0, 0)?;
             }
@@ -670,6 +665,43 @@ impl XTestInput {
         }
         Ok(())
     }
+
+    fn send(&self, op: &Op) -> Result<(), String> {
+        match *op {
+            Op::Motion { x, y } => self.fake(xproto::MOTION_NOTIFY_EVENT, 0, x.floor() as i16, y.floor() as i16)?,
+            Op::Button { button, press } => {
+                let kind = if press {
+                    xproto::BUTTON_PRESS_EVENT
+                } else {
+                    xproto::BUTTON_RELEASE_EVENT
+                };
+                self.fake(kind, keysyms::x_button(button), 0, 0)?;
+            }
+            Op::Scroll { x_button, count } => {
+                for _ in 0..count {
+                    self.fake(xproto::BUTTON_PRESS_EVENT, x_button, 0, 0)?;
+                    self.fake(xproto::BUTTON_RELEASE_EVENT, x_button, 0, 0)?;
+                }
+            }
+            Op::Key { keysym, press } => self.key(keysym, press)?,
+            Op::Sleep { ms } => {
+                self.x.conn.flush().map_err(e)?;
+                std::thread::sleep(std::time::Duration::from_millis(ms));
+            }
+        }
+        Ok(())
+    }
+
+    fn release_with(&mut self, events: fn(&Held) -> Vec<PlannedEvent>) -> Result<Vec<String>, String> {
+        if self.held.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut held = std::mem::take(&mut self.held);
+        let released = input::release(&mut held, events, &mut |op| self.send(op));
+        // Without this the releases could stay in the buffer.
+        self.x.conn.sync().map_err(e)?;
+        released
+    }
 }
 
 impl Input for XTestInput {
@@ -689,34 +721,25 @@ impl Input for XTestInput {
         if self.user_holds_modifier()? {
             return Err("bad_command: the user holds a modifier key".into());
         }
-        for op in input::ops(events)? {
-            match op {
-                Op::Motion { x, y } => {
-                    self.fake(xproto::MOTION_NOTIFY_EVENT, 0, x.floor() as i16, y.floor() as i16)?;
-                }
-                Op::Button { button, press } => {
-                    let kind = if press {
-                        xproto::BUTTON_PRESS_EVENT
-                    } else {
-                        xproto::BUTTON_RELEASE_EVENT
-                    };
-                    self.fake(kind, keysyms::x_button(button), 0, 0)?;
-                }
-                Op::Scroll { x_button, count } => {
-                    for _ in 0..count {
-                        self.fake(xproto::BUTTON_PRESS_EVENT, x_button, 0, 0)?;
-                        self.fake(xproto::BUTTON_RELEASE_EVENT, x_button, 0, 0)?;
-                    }
-                }
-                Op::Key { keysym, press } => self.key(keysym, press)?,
-                Op::Sleep { ms } => {
-                    self.x.conn.flush().map_err(e)?;
-                    std::thread::sleep(std::time::Duration::from_millis(ms));
-                }
-            }
-        }
-        self.x.conn.sync().map_err(e)?;
+        let mut held = std::mem::take(&mut self.held);
+        let driven = input::drive(events, &mut held, &mut |op| self.send(op));
+        self.held = held;
+        // Also after a failure: what was let go must reach the server.
+        let synced = self.x.conn.sync().map_err(e);
+        driven.and(synced)?;
         Ok("hid-events")
+    }
+
+    fn held(&self) -> Vec<String> {
+        self.held.names()
+    }
+
+    fn release_all(&mut self) -> Result<Vec<String>, String> {
+        self.release_with(Held::release_events)
+    }
+
+    fn let_go(&mut self) -> Result<Vec<String>, String> {
+        self.release_with(Held::let_go_events)
     }
 }
 
