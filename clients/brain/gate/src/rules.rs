@@ -7,7 +7,10 @@
 //! (`tests/parity.rs`).
 //!
 //! Not here yet (later phases): the decider risk score, the name floor, the
-//! fast path and the rest of ordered verdicts.
+//! fast path and the rest of ordered verdicts. Also missing from the two rules
+//! above: `press #N` on an element that closes a window, quits an app, ends
+//! the session or drops unsaved changes (`loses_work`) asks in the Python
+//! `rule_check` and `closes`. `Command` carries no element, so here it does not.
 
 use std::collections::BTreeSet;
 
