@@ -119,10 +119,10 @@ public struct Message: Equatable, Sendable {
         case .int(let n): return n.formatted(.number.locale(locale))
         case .decimal(let d, let places): return d.formatted(.number.precision(.fractionLength(places)).locale(locale))
         case .list(let items):
-            let words = items.map { words($0, language, locale, catalog) }
-            guard language == .en else { return words.formatted(.list(type: .and).locale(locale)) }
-            guard let last = words.last, words.count > 1 else { return words.first ?? "" }
-            return words.dropLast().joined(separator: ", ") + " and " + last  // the app's own style: no comma before "and"
+            let parts = items.map { words($0, language, locale, catalog) }
+            guard language == .en else { return parts.formatted(.list(type: .and).locale(locale)) }
+            guard let last = parts.last, parts.count > 1 else { return parts.first ?? "" }
+            return parts.dropLast().joined(separator: ", ") + " and " + last  // the app's own style: no comma before "and"
         }
     }
 
