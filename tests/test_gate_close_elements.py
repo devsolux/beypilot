@@ -167,6 +167,27 @@ def test_throwing_unsaved_changes_away_asks(monkeypatch, name, confirmations):
             assert v.action == "confirm" and v.reason.startswith("discards unsaved changes:"), (line, button, v)
 
 
+@pytest.mark.parametrize("confirmations", [True, False])
+@pytest.mark.parametrize(
+    "line, before",
+    [
+        # Another rule names the line first: a typed line break presses Return.
+        ('type "\\n"', []),
+        ("press cmd+return", []),
+        # The planned focus is a field with a risky name, and the client
+        # reports the button: both are targets (Brain._focused).
+        ("press return", [el("AXTextField", "Reply")]),
+    ],
+)
+def test_dont_save_asks_whatever_else_names_the_line(monkeypatch, line, before, confirmations):
+    """With confirmations off only a reason that names the lost work asks, so
+    no other rule or target may take its place."""
+    as_brain_host(monkeypatch, "macos")
+    button = el("AXButton", "Don't Save")
+    v = verdict("macos", line, button, confirmations=confirmations, targets=[*before, button])
+    assert v.action == "confirm" and v.reason.startswith("discards unsaved changes:"), v
+
+
 @pytest.mark.parametrize(
     "name", ["Save", "Cancel", "Don’t Allow", "Don't show again", "Keep", "Abbrechen", "Sichern", "Kaydet", "Ignora"]
 )

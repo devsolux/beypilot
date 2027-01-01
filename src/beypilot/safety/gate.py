@@ -2295,11 +2295,15 @@ class SafetyGate:
         help "Move to Trash", a Submit button); or a button in a dialog whose
         title or text is risky (OK under "Delete Report 12?"), unless the
         button backs out (Cancel, No)."""
-        if under and risky(under):
-            return f"target is {under}"
-        for el in SafetyGate._elements(cmd, targets):
+        # Every target before any name: with confirmations off only what loses
+        # work still asks, so a risky name must not answer first.
+        els = SafetyGate._elements(cmd, targets)
+        for el in els:
             if loses := loses_work(el):
                 return loses
+        if under and risky(under):
+            return f"target is {under}"
+        for el in els:
             names = element_names(el)
             if any(risky(n) for n in names):
                 return f"target is {element_describe(el)}"
@@ -2425,7 +2429,13 @@ class SafetyGate:
         v = self.rule_check(cmd, held)
         if v is not None and v.action == "deny":
             return v
-        if v is None and self.needs_risk_check(cmd, held):
+        if v is not None:
+            # Another rule asks already, such as the line break in typed text.
+            # What the target loses names the question: it asks with
+            # confirmations off too, and the other rules do not.
+            loses = next(filter(None, map(loses_work, self._elements(cmd, targets))), "")
+            v.reason = loses or v.reason
+        elif self.needs_risk_check(cmd, held):
             why = self.fast_allow(cmd, held) if allow_fast else None
             if why is not None:
                 return Verdict("allow", f"fast path: {why}", None, 0.0, "fast path", fast=True)
