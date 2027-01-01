@@ -72,4 +72,10 @@ import Testing
         #expect(AXSearch.isSecure(role: "AXSecureTextField", subrole: ""))
         #expect(!AXSearch.isSecure(role: "AXTextField", subrole: ""))
     }
+
+    @Test func theSubroleIsSentWithinTheProtocolsLimit() {
+        #expect(AXSearch.wireSubrole("AXCloseButton") == "AXCloseButton")
+        #expect(AXSearch.wireSubrole("") == nil)
+        #expect(AXSearch.wireSubrole(String(repeating: "a", count: 65))?.count == 64)
+    }
 }

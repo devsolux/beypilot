@@ -117,6 +117,9 @@ def test_table_privacy_and_validation():
     assert t.get(1)["placeholder"] == "Search" and "x" in t.get(1)
     noisy = dict(FIELD, title="a\nb\x00c" + "z" * 500)
     assert "\n" not in table(noisy).get(1)["title"] and len(table(noisy).get(1)["title"]) == 200
+    # The subrole is cleaned and cut like the role; a value that is no text is left out.
+    assert table(dict(SEND, subrole="AX\u200bClose" + "z" * 100)).get(3)["subrole"] == "AXClose" + "z" * 57
+    assert "subrole" not in table(dict(SEND, subrole=7)).get(3) and "subrole" not in table(SEND).get(3)
     for bad in [
         dict(payload(FIELD), table=""),
         dict(payload(FIELD), frame=[0, 10]),

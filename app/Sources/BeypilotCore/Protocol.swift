@@ -271,11 +271,16 @@ public struct AXElementInfo: Codable, Equatable, Sendable {
     public var dialog: String?
     /// The open menu, popover, sheet or dialog it sits in (`ElementContext.layer`), on top of the app.
     public var layer: String?
+    /// What the role alone does not say, at most 64 characters: a window's
+    /// close button ("AXCloseButton") has no name the safety gate could read.
+    public var subrole: String?
     public init(role: String, title: String? = nil, label: String? = nil, placeholder: String? = nil, id: String? = nil, value: String? = nil,
                 x: Int, y: Int, w: Int, h: Int, n: Int? = nil, enabled: Bool? = nil,
-                help: String? = nil, ancestor: String? = nil, dialog: String? = nil, layer: String? = nil) {
+                help: String? = nil, ancestor: String? = nil, dialog: String? = nil, layer: String? = nil,
+                subrole: String? = nil) {
         self.n = n
         self.layer = layer
+        self.subrole = subrole
         self.enabled = enabled
         self.help = help
         self.ancestor = ancestor

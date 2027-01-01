@@ -14,6 +14,7 @@ from brain_host import as_brain_host
 
 from beypilot.commands import parse_line
 from beypilot.decide.fake import FakeDecider
+from beypilot.elements import parse_table
 from beypilot.safety.gate import SafetyGate, closes_element, discards_changes
 
 
@@ -96,6 +97,17 @@ def test_a_click_by_position_on_the_close_button_asks(monkeypatch, confirmations
     as_brain_host(monkeypatch, "macos")
     button = el("AXButton", "", subrole="AXCloseButton")
     v = verdict("macos", "click 15 15", button, confirmations=confirmations, targets=[button])
+    assert v.action == "confirm" and v.reason.startswith("quits or closes:"), v
+
+
+@pytest.mark.parametrize("line", ["press #1", "click 15 15"])
+def test_the_close_button_asks_as_the_client_reports_it(monkeypatch, line):
+    """Through the table the client sends, not an element made by hand: the
+    table dropped the subrole, so the rule above never saw a close button."""
+    as_brain_host(monkeypatch, "macos")
+    sent = {"n": 1, "role": "AXButton", "subrole": "AXCloseButton", "x": 10, "y": 10, "w": 14, "h": 14}
+    button = parse_table({"table": "t1", "frame_seq": 1, "frame": [1000, 800], "elements": [sent]}).get(1)
+    v = verdict("macos", line, {"id": 1, **button}, confirmations=False, targets=[button])
     assert v.action == "confirm" and v.reason.startswith("quits or closes:"), v
 
 

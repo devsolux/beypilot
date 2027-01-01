@@ -32,10 +32,10 @@ import Testing
         #expect(ElementContext.ancestor(role: "AXGroup", ownName: "Message actions", inherited: "Toolbar") == "Message actions")
         #expect(ElementContext.ancestor(role: "AXGroup", ownName: "", inherited: "Toolbar") == "Toolbar")
         #expect(ElementContext.ancestor(role: "AXWindow", ownName: "Blog post draft", inherited: "") == "")
-        #expect(ElementContext.listsUnnamed(pressable: true, help: "Delete", ancestor: ""))
-        #expect(ElementContext.listsUnnamed(pressable: true, help: "", ancestor: "Message actions"))
-        #expect(!ElementContext.listsUnnamed(pressable: true, help: "", ancestor: ""))
-        #expect(!ElementContext.listsUnnamed(pressable: false, help: "Delete", ancestor: "x"))
+        #expect(ElementContext.listsUnnamed(pressable: true, subrole: "", help: "Delete", ancestor: ""))
+        #expect(ElementContext.listsUnnamed(pressable: true, subrole: "", help: "", ancestor: "Message actions"))
+        #expect(!ElementContext.listsUnnamed(pressable: true, subrole: "", help: "", ancestor: ""))
+        #expect(!ElementContext.listsUnnamed(pressable: false, subrole: "", help: "Delete", ancestor: "x"))
     }
 
     @Test func clientStateCarriesTheFocusAndItsDialog() throws {
@@ -46,5 +46,24 @@ import Testing
         #expect(focus == ["role": "AXButton", "title": "OK", "context": "Delete “Report 12”? This cannot be undone."])
         let bare = ClientState(held: [], frontmostApp: nil, pointerX: 1, pointerY: 2, axFocus: (role: "AXButton", title: "OK"), focusContext: " ")
         #expect(bare.ax_focus?.context == nil)
+    }
+
+    /// A window's close button has no name, tooltip or named ancestor; the
+    /// gate asks before it is pressed, so the brain has to hear of it.
+    @Test func anUnnamedCloseButtonIsListed() {
+        #expect(ElementContext.listsUnnamed(pressable: true, subrole: "AXCloseButton", help: "", ancestor: ""))
+        #expect(!ElementContext.listsUnnamed(pressable: true, subrole: "AXMinimizeButton", help: "", ancestor: ""))
+    }
+
+    /// `subrole` is optional on the wire, both ways.
+    @Test func theSubroleTravelsOnlyWhenThereIsOne() throws {
+        func json(_ e: AXElementInfo) throws -> [String: Any] {
+            try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(e)) as? [String: Any])
+        }
+        let close = AXElementInfo(role: "AXButton", x: 1, y: 2, w: 3, h: 4, subrole: "AXCloseButton")
+        #expect(try json(close)["subrole"] as? String == "AXCloseButton")
+        #expect(try json(AXElementInfo(role: "AXButton", x: 1, y: 2, w: 3, h: 4))["subrole"] == nil)
+        let old = try JSONDecoder().decode(AXElementInfo.self, from: Data(#"{"role":"AXButton","x":1,"y":2,"w":3,"h":4}"#.utf8))
+        #expect(old.subrole == nil)
     }
 }

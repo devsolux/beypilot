@@ -63,8 +63,10 @@ public enum ElementContext {
 
     /// An unnamed control is listed when it has a tooltip or a named
     /// ancestor, so a pixel click on it can still be named for the gate.
-    public static func listsUnnamed(pressable: Bool, help: String, ancestor: String) -> Bool {
-        pressable && !(help.isEmpty && ancestor.isEmpty)
+    /// A window's close button has neither, and is listed for its subrole:
+    /// the gate asks before it is pressed.
+    public static func listsUnnamed(pressable: Bool, subrole: String, help: String, ancestor: String) -> Bool {
+        pressable && (subrole == "AXCloseButton" || !(help.isEmpty && ancestor.isEmpty))
     }
 
     /// A password field: never read, and nothing under it either.

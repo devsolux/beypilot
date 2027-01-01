@@ -220,6 +220,10 @@ pub fn parse_table(data: &Map<String, Value>) -> Result<ElementTable, &'static s
         for (k, v) in [("x", x), ("y", y), ("w", ew), ("h", eh)] {
             el.insert(k.into(), Value::from(v));
         }
+        // The safety gate knows a window's close button only by its subrole.
+        if let Some(subrole) = clean_text(e.get("subrole")) {
+            el.insert("subrole".into(), Value::String(prefix(&subrole, 64).to_string()));
+        }
         for k in TEXT_KEYS {
             if let Some(v) = clean_text(e.get(*k)) {
                 el.insert((*k).into(), Value::String(v));
@@ -334,6 +338,22 @@ mod tests {
         );
         assert_eq!(t.lines("norm1000", 1), vec!["#1 button \"Send\" @75,67".to_string()]);
         assert_eq!(t.state_text(40), "button \"Send\"; textfield = \"a b\"");
+    }
+
+    #[test]
+    fn the_subrole_is_kept_cut_like_the_role() {
+        let t = parse_table(&obj(json!({
+            "table": "t1", "frame_seq": 3, "frame": [400, 300],
+            "elements": [
+                {"n": 1, "role": "AXButton", "subrole": "AXCloseButton", "x": 10, "y": 10, "w": 14, "h": 14},
+                {"n": 2, "role": "AXButton", "subrole": "z".repeat(100), "x": 40, "y": 10, "w": 14, "h": 14},
+                {"n": 3, "role": "AXButton", "subrole": 7, "x": 70, "y": 10, "w": 14, "h": 14},
+            ],
+        })))
+        .unwrap();
+        assert_eq!(t.get(1).unwrap()["subrole"], "AXCloseButton");
+        assert_eq!(t.get(2).unwrap()["subrole"], "z".repeat(64));
+        assert!(t.get(3).unwrap().get("subrole").is_none());
     }
 
     #[test]
