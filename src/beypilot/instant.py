@@ -44,6 +44,9 @@ NOTCH_PX = 120  # one scroll notch: 3 lines of 40 px in screenshot space
 DEFAULT_NOTCHES = 3
 MAX_NOTCHES = 30
 MAX_OPEN_CHARS = 60
+# Keys whose sign means something else in a line (`+` joins keys, a comma
+# separates, backticks are quotes): pressed alone they go by name.
+KEY_WORDS = {"+": "plus", ",": "comma", "`": "backtick"}
 PAGE_FRACTION = 0.85  # a page: this much of the frame height, so a little context stays
 MAX_PAGES = 10
 
@@ -394,6 +397,8 @@ def plan(intent: Intent, width: int, height: int, pointer: tuple[int, int] | Non
     if k == "repeat":
         return [f"scroll {x} {y} {_scaled(intent.dx, intent.scale)} {_scaled(intent.dy, intent.scale)}"]
     if k == "press":
+        if len(intent.keys) == 1:
+            return [f"press {KEY_WORDS.get(intent.keys[0], intent.keys[0])}"]
         return ["press " + "+".join(intent.keys)]
     if k == "type":
         return ["type " + quote(intent.text)]

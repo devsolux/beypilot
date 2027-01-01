@@ -87,6 +87,16 @@ def test_grammar_matches(text, kind, extra):
         assert getattr(m, k) == v
 
 
+@pytest.mark.parametrize("name", ["plus", "comma", "backtick", "minus", "slash", "cmd+plus", "cmd+comma"])
+def test_a_named_punctuation_key_makes_a_line_the_parser_takes(name):
+    """ "press plus" matched, then failed: its line was `press +`, which the
+    line grammar refuses."""
+    intent = instant.match(f"press {name}", platform="macos")
+    (line,) = instant.plan(intent, 1280, 800)
+    cmd = parse_line(line)
+    assert isinstance(cmd, Command) and tuple(cmd.args["keys"]) == intent.keys, line
+
+
 @pytest.mark.parametrize(
     "text",
     [
