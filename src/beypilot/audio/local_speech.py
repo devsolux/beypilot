@@ -32,10 +32,13 @@ from typing import Any, Final
 import httpx
 
 from ..language import pick
+from .utterance import heard_speech
 
 RATE: Final = 16_000
 THREADS = 4  # more is slower for Parakeet on the machines measured
 CHUNK = 1 << 20
+WHISPER_S = 30  # Whisper reads 30 s at a time; onnx-asr refuses longer audio
+PAUSE_S = 5  # the end of a piece that is searched for a pause to cut at
 
 
 UNSUPPORTED = (
@@ -330,6 +333,21 @@ def language(supported: tuple[str, ...]) -> str:
     return pick(supported, [os.environ.get("BEYPILOT_SPEECH_LANGUAGE", "")])
 
 
+def whisper_pieces(wave: Any) -> list[Any]:
+    """`wave` in pieces of at most WHISPER_S (push to talk records up to 120 s),
+    each cut at the quietest moment near its end so that no word is split. The
+    last piece keeps at least a second: onnx-asr refuses audio under 0.1 s."""
+    pieces, step = [], RATE // 5
+    while len(wave) > WHISPER_S * RATE:
+        end = min(WHISPER_S * RATE, len(wave) - RATE)
+        start = end - PAUSE_S * RATE
+        energy = (wave[start:end] ** 2).reshape(-1, step).sum(axis=1)
+        cut = start + int(energy.argmin()) * step + step // 2
+        pieces.append(wave[:cut])
+        wave = wave[cut:]
+    return [*pieces, wave]
+
+
 class Model:
     def __init__(self, spec: str):
         import numpy as np
@@ -358,7 +376,12 @@ class Model:
         options: dict[str, Any] = (
             {"language": language_hint} if language_hint in MODELS[self.spec].languages else self.options
         )
-        return str(self.asr.recognize(wave, sample_rate=RATE, **options)).strip()
+        pieces = whisper_pieces(wave) if MODELS[self.spec].kind == "whisper" else [wave]
+        if len(pieces) > 1:
+            # Whisper makes up words for a piece that is only silence.
+            pieces = [p for p in pieces if heard_speech((p * 32768).astype(np.int16).tobytes(), RATE)]
+        texts = (str(self.asr.recognize(p, sample_rate=RATE, **options)).strip() for p in pieces)
+        return " ".join(t for t in texts if t)
 
 
 _model: Model | None = None
