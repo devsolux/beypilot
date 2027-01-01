@@ -14,6 +14,7 @@ from dataclasses import asdict, replace
 from io import BytesIO
 
 from PIL import Image
+from websockets.exceptions import ConnectionClosed
 
 from .. import __version__, draw, instant
 from ..app_notes import AppNotes
@@ -256,6 +257,9 @@ LIVE_TOOL_STOP_WAIT_S = 2.0
 # Longest push to talk transcribed (24 kHz PCM16 in the buffer); also DeepSeek's cap.
 MAX_TALK_S = 120
 
+# Microphone chunks kept while Live connects, the newest: as many as LiveAgent.audio_q holds.
+LIVE_AUDIO_CHUNKS = 500
+
 
 class Session:
     def __init__(self, cfg, ws=None, task_ids=None):
@@ -318,6 +322,11 @@ class Session:
         self.warming = None  # the chosen provider getting ready (warm_provider)
         self.display = 0
         self.live = None
+        # live.start connecting beside the message loop (Hub.websocket, begin_live),
+        # and the speech that arrives meanwhile: the app opens the microphone
+        # with its request, before the model is there.
+        self.live_starting: asyncio.Task | None = None
+        self.live_early: deque[bytes] = deque(maxlen=LIVE_AUDIO_CHUNKS)
         # Live start attempts so far: a late stop of an older Live reports its
         # end only when no newer attempt came since (live_stop, public #1374).
         self.live_starts = 0
@@ -531,6 +540,11 @@ class Session:
             if len(payload) % 2:
                 raise ValueError("invalid PCM16")
             self.live.feed_audio(payload)
+            return
+        if kind == 2 and self.live_starting is not None:
+            if len(payload) % 2:
+                raise ValueError("invalid PCM16")
+            self.live_early.append(bytes(payload))  # for the model, never push to talk
             return
         if kind == 2:
             if len(payload) % 2:
@@ -1464,6 +1478,27 @@ class Session:
             return False
         return self.owner or getattr(self.cfg, "drive_allowed", False) is True
 
+    def begin_live(self, start) -> None:
+        """Run `start`, the handling of one live.start, beside the message loop.
+        Connecting can take tens of seconds (a dead network, then each fallback
+        model), and a stop, a running task's command results and frames must not
+        wait for it. A second live.start meanwhile changes nothing."""
+        if self.live_starting is not None:
+            start.close()
+            return
+        self.live_early.clear()
+        task = self.live_starting = asyncio.create_task(start)
+
+        def ended(_):
+            if self.live_starting is task:
+                self.live_starting = None
+                self.live_early.clear()
+            # A closed connection ends the session by itself; anything else must not pass unseen.
+            if not task.cancelled() and (exc := task.exception()) and not isinstance(exc, ConnectionClosed):
+                log(f"Live startup failed: {error_text(exc)}")
+
+        task.add_done_callback(ended)
+
     async def live_start(self, provider=None, speak=False):
         from ..live import LiveAgent, ProviderGrounder, Resolver, fallbacks, make_backend
 
@@ -1525,6 +1560,11 @@ class Session:
                 agent = LiveAgent(self, backend, resolver, decider, speak=speak)
                 await agent.start()
                 break
+            except asyncio.CancelledError:  # stopped while it connected (live_stop)
+                if backend is not None:
+                    with suppress(Exception):
+                        await backend.close()
+                raise
             except Exception as exc:
                 # Say why (no key, a dead proxy) instead of a bare "cannot start".
                 # redact() scrubs URL credentials and the proxy passwords in use.
@@ -1544,12 +1584,22 @@ class Session:
         self.live = agent
         self.drop_audio()
         self.audio_overflow = False
+        while self.live_early:
+            agent.feed_audio(self.live_early.popleft())
         await self.emit("live.state", on=True, provider=backend.name, fps=backend.max_fps, audio_rate=24000)
         # Listening tells clients to drop pending commands and release held input.
         if not self.turn_busy():
             await self.label("Listening")
 
     async def live_stop(self, notify=True, *, disconnected=False):
+        starting = self.live_starting
+        if starting is not None and starting is not asyncio.current_task():
+            self.live_starting = None
+            self.live_early.clear()
+            starting.cancel()
+            await asyncio.gather(starting, return_exceptions=True)
+            if notify and self.live is None:
+                await self.emit("live.state", on=False)
         agent, self.live = self.live, None
         if agent is None:
             return

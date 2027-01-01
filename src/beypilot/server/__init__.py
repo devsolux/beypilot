@@ -107,6 +107,18 @@ def _task_id_start() -> int:
     return _PROCESS_TASK_BASE + next(_HUB_TASK_BLOCKS) * _TASK_ID_BLOCK + 1
 
 
+def _starts_live(msg) -> bool:
+    """Whether `msg` is a live.start, the one request that runs beside the
+    message loop (Session.begin_live). A malformed one is left to receive()."""
+    if not isinstance(msg, str) or '"live.start"' not in msg:
+        return False
+    try:
+        event = json.loads(msg)
+    except (ValueError, RecursionError):
+        return False
+    return isinstance(event, dict) and event.get("type") == "live.start"
+
+
 class Hub:
     def __init__(self, cfg, owner_token=None):
         self.cfg = cfg
@@ -147,6 +159,32 @@ class Hub:
     def is_owner(self, data) -> bool:
         return self.owner_proof(data) is not None
 
+    @staticmethod
+    async def _receive(s, msg):
+        """One message from the app; a bad one is answered, never fatal."""
+        try:
+            await s.receive(msg)
+        except DryRunOnly as exc:
+            await s.emit("error", code="dry_run_only", message=str(exc))
+        except MissingKey as exc:
+            await s.emit("error", code="missing_key", message=str(exc))
+        except (
+            ValueError,
+            TypeError,
+            KeyError,
+            AttributeError,
+            RecursionError,
+            OverflowError,
+            SyntaxError,
+            struct.error,
+            OSError,
+        ):
+            await s.emit(
+                "error",
+                code="bad_event",
+                message="Invalid event or busy session",
+            )
+
     async def websocket(self, ws):
         if ws.request.path != "/v1/session":
             await ws.close(1008, "expected /v1/session")
@@ -173,28 +211,10 @@ class Hub:
             await s.create(first["data"])
             self.sessions.add(s)
             async for msg in ws:
-                try:
-                    await s.receive(msg)
-                except DryRunOnly as exc:
-                    await s.emit("error", code="dry_run_only", message=str(exc))
-                except MissingKey as exc:
-                    await s.emit("error", code="missing_key", message=str(exc))
-                except (
-                    ValueError,
-                    TypeError,
-                    KeyError,
-                    AttributeError,
-                    RecursionError,
-                    OverflowError,
-                    SyntaxError,
-                    struct.error,
-                    OSError,
-                ):
-                    await s.emit(
-                        "error",
-                        code="bad_event",
-                        message="Invalid event or busy session",
-                    )
+                if _starts_live(msg):
+                    s.begin_live(self._receive(s, msg))
+                else:
+                    await self._receive(s, msg)
         except (ValueError, TypeError, KeyError, IndexError, RecursionError, TimeoutError):
             await ws.close(1008, "invalid session.create or missing consent")
         except ConnectionClosed:
