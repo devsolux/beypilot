@@ -10,7 +10,7 @@ pub mod probe;
 
 use beypilot_client_core::backend::Backends;
 use beypilot_client_core::privacy::TargetBinding;
-use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
+use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoIncrementMTAUsage, CoInitializeEx};
 use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext};
 
 use crate::winlist;
@@ -26,6 +26,10 @@ pub fn init() -> Result<(), String> {
         if hr.is_err() {
             return Err(format!("COM: {}", windows::core::Error::from(hr)));
         }
+        // COM's shared apartment ends with the last thread that entered it. The
+        // `windows` crate caches WinRT factories for the whole process, and they
+        // would then point into unloaded libraries: a crash in the next call.
+        CoIncrementMTAUsage().map_err(|e| format!("COM: {e}"))?;
     }
     Ok(())
 }

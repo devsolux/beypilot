@@ -17,6 +17,7 @@ use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::rc::Rc;
 use std::sync::mpsc::{Receiver, channel};
+use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use beypilot_client_core::backend::{Accessibility, AxAction, Capture, Frame};
@@ -29,12 +30,17 @@ use beypilot_windows::{CLIENT_NAME, win};
 
 const SECRET: &str = "fixture-secret-7f3a";
 
-fn enabled() -> bool {
+/// The one desktop, for as long as the test keeps it: the tests press keys, move
+/// windows and read the hooks, so two at once would see each other's input.
+/// None when they are not enabled.
+fn desktop() -> Option<MutexGuard<'static, ()>> {
+    static DESKTOP: Mutex<()> = Mutex::new(());
     if std::env::var("BEYPILOT_WINDOWS_E2E").as_deref() != Ok("1") {
         eprintln!("skipped: set BEYPILOT_WINDOWS_E2E=1 on a Windows desktop you can give to the test");
-        return false;
+        return None;
     }
-    true
+    // A failed test leaves the lock poisoned; the next one still gets its turn.
+    Some(DESKTOP.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
 fn repo() -> PathBuf {
@@ -65,7 +71,7 @@ fn lines(child: &mut Child) -> Receiver<String> {
 }
 
 /// The real brain with the scripted fake model, reading its replies from `script`.
-/// Only called once `enabled()`: with BEYPILOT_WINDOWS_E2E=1 a missing
+/// Only called with the `desktop()`: with BEYPILOT_WINDOWS_E2E=1 a missing
 /// BEYPILOT_PYTHON fails the test, so a CI step without it cannot pass by
 /// skipping.
 fn brain(script: &PathBuf) -> (Proc, String) {
@@ -183,9 +189,7 @@ fn values(nodes: &[AxNode], out: &mut Vec<String>) {
 
 #[test]
 fn private_background_session_types_and_presses_through_ui_automation() {
-    if !enabled() {
-        return;
-    }
+    let Some(_desktop) = desktop() else { return };
     let script = repo().join(".scratch").join("windows-e2e-script.txt");
     std::fs::create_dir_all(script.parent().unwrap()).unwrap();
     std::fs::write(&script, "done \"nothing yet\"\n").unwrap();
@@ -309,9 +313,7 @@ fn private_background_session_types_and_presses_through_ui_automation() {
 
 #[test]
 fn full_screen_capture_sends_the_primary_display() {
-    if !enabled() {
-        return;
-    }
+    let Some(_desktop) = desktop() else { return };
     // Each step is logged first, so a crash in native code names its call.
     eprintln!("capture e2e: backends");
     win::init().unwrap();
@@ -328,9 +330,7 @@ fn full_screen_capture_sends_the_primary_display() {
 
 #[test]
 fn the_hooks_see_the_users_escape_twice_and_ignore_the_agents() {
-    if !enabled() {
-        return;
-    }
+    let Some(_desktop) = desktop() else { return };
     use windows::Win32::UI::Input::KeyboardAndMouse::{
         INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VK_ESCAPE,
     };
@@ -373,9 +373,7 @@ fn the_hooks_see_the_users_escape_twice_and_ignore_the_agents() {
 /// this drives the real input backend directly on the runner's desktop.
 #[test]
 fn drive_holds_are_tracked_released_and_kept_on_the_target() {
-    if !enabled() {
-        return;
-    }
+    let Some(_desktop) = desktop() else { return };
     use beypilot_client_core::plan::PlannedEvent;
     use windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
     win::init().unwrap();
