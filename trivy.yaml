@@ -15,3 +15,7 @@ scan:
     - app/build
     - clients/target
     - clients/windows/packaging/out
+cache:
+  # Its own database, which the first scan downloads: the shared one in the home
+  # folder is replaced while another project's scan runs, and that crashes this one.
+  dir: .scratch/trivy
