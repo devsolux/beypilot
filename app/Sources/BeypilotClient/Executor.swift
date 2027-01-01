@@ -198,6 +198,9 @@ public final class Executor {
     private(set) var keyPID: pid_t?
     static func isKey(_ e: OSEvent) -> Bool { e.kind == .keyDown || e.kind == .keyUp || e.kind == .unicode }
     static let keysOffTarget = "target_not_front: the shared app is not in front; keys would reach another app"
+    static let stoppedByUser = "stopped: the user stopped while this ran"
+    struct Stopped: Error {}
+    static let stoppedOutcome = ExecOutcome(ok: false, error: stoppedByUser, via: "none")
     static let targetChanged = "target_changed: the shared app left the front while typing; stopped and released held keys"
     /// How long drive mode waits for the target to come forward after a click.
     public var frontmostWait: Double = 0.5
@@ -206,6 +209,10 @@ public final class Executor {
     /// falling back to key events (which would otherwise insert a duplicate copy).
     public var axTypeSettleTimeout: Double = 0.2
     var axTypeSleep: (useconds_t) -> Void = { usleep($0) }
+    /// False once the user stopped the command running now: a stop comes from
+    /// the main thread while this queue is busy, so every wait and every
+    /// event asks it again. Set for one command (`execute`, `executeElement`).
+    var live: () -> Bool = { true }
 
     public init(mode: InputMode, targetApp: String? = nil, poster: EventPoster? = nil, clock: SessionClock = SessionClock()) {
         self.mode = mode
@@ -272,7 +279,16 @@ public final class Executor {
     /// the confirmation pill.
     var injected = InjectedInput.shared
 
+    /// `live`: false once the user stopped it. Nothing more is pressed or
+    /// typed then, and what it holds down is let go.
+    public func execute(_ cmd: Command, mapping: Mapping?, live: @escaping () -> Bool) -> ExecOutcome {
+        self.live = live
+        defer { self.live = { true } }
+        return execute(cmd, mapping: mapping)
+    }
+
     public func execute(_ cmd: Command, mapping: Mapping?) -> ExecOutcome {
+        guard live() else { return Self.stoppedOutcome }
         injected.begin()
         defer { injected.end() }
         let selection = selectedAll
@@ -373,6 +389,8 @@ public final class Executor {
                 // Keys stop only on the pid path, so what went out went to the pid.
                 return ExecOutcome(ok: false, error: Self.targetChanged, via: keysTo != nil ? "pid-events" : "hid-events",
                                    postedAt: t, planned: planned, cursor: cursor)
+            } catch is Stopped {
+                return Self.stoppedOutcome
             } catch let refused as RefusedKeys {
                 return ExecOutcome(ok: false, error: refused.message, via: "none", planned: planned, cursor: cursor)
             } catch {
@@ -390,10 +408,12 @@ public final class Executor {
     /// `beforeKey`: checked before each key down and unicode chunk; false
     /// stops the batch (held keys are released) with `TargetLeftFront`.
     /// `keysTo`: where key and unicode events go instead of `target`
-    /// (Private Drive: the shared app's pid).
+    /// (Private Drive: the shared app's pid). A stop ends the batch too, with
+    /// `Stopped`: only the releases still go out.
     func postAll(_ evs: [OSEvent], to target: PostTarget, keysTo: PostTarget? = nil, beforeKey: (() -> Bool)? = nil) throws {
         do {
             for e in evs {
+                guard live() else { throw Stopped() }
                 if let beforeKey, e.kind == .keyDown || e.kind == .unicode, !beforeKey() { throw TargetLeftFront() }
                 // Lock, log out and Force Quit chords reach loginwindow even when
                 // posted to one process: never, in any acting mode, however the
@@ -447,6 +467,7 @@ public final class Executor {
         }
 
         guard let pid = targetPID(at: cursor) else { return fail("no_target_app") }
+        guard live() else { return Self.stoppedOutcome }  // that may have waited for an app to launch
         if !held.isEmpty && lastPID != pid {
             releaseAll()
             return fail("target_changed")
@@ -486,6 +507,8 @@ public final class Executor {
         let t = clock.now()
         do {
             try postAll(planned, to: .process(pid))
+        } catch is Stopped {
+            return Self.stoppedOutcome
         } catch let refused as RefusedKeys {
             return fail(refused.message)
         } catch {
@@ -502,6 +525,7 @@ public final class Executor {
     /// next frame shows what came of it).
     func axAction(_ perform: () -> AXNode.ActionResult, via: String, summary: () -> [String: String],
                   planned: [OSEvent], cursor: CGPoint? = nil) -> ExecOutcome? {
+        guard live() else { return Self.stoppedOutcome }
         let t = clock.now()
         let observed: [String: String]
         switch perform() {
@@ -661,6 +685,7 @@ public final class Executor {
         let stepUs: useconds_t = 10_000  // 10 ms
         let maxPolls = max(0, Int((axTypeSettleTimeout * 1000 / 10).rounded()))
         for attempt in 0...maxPolls {
+            guard live() else { return nil }
             if let after = field.readValue(), accept(after) { return after }
             if attempt < maxPolls { axTypeSleep(stepUs) }
         }
@@ -676,6 +701,7 @@ public final class Executor {
 
     func axType(_ text: String, field: AXTextField, planned: [OSEvent]) -> ExecOutcome? {
         guard !text.isEmpty else { return nil }
+        guard live() else { return Self.stoppedOutcome }
         let before = field.isSecure ? "" : (field.readValue() ?? "")
         let t = clock.now()
         // 1) Replace the selection (inserts at the caret, like typing).
@@ -689,6 +715,7 @@ public final class Executor {
                 return ExecOutcome(ok: true, via: "ax-insert", postedAt: t, observed: obs, planned: planned)
             }
         }
+        guard live() else { return Self.stoppedOutcome }  // not nil: that would type it with keys
         // 2) Set the whole value. Empty Chromium/Electron `contenteditable`
         // fields report `"\n"` as their empty-block sentinel; drop it so we do
         // not prepend a stray leading newline/space before the dictated text.
@@ -703,6 +730,7 @@ public final class Executor {
                 return ExecOutcome(ok: true, via: "ax-value", postedAt: clock.now(), observed: obs, planned: planned)
             }
         }
+        guard live() else { return Self.stoppedOutcome }
         return nil
     }
 
@@ -956,7 +984,7 @@ public final class Executor {
         let deadline = Date().addingTimeInterval(launchWait)
         while true {
             if let pid = runningPID(path) { return pid }
-            if Date() >= deadline { return nil }
+            if Date() >= deadline || !live() { return nil }
             usleep(50_000)
         }
     }
@@ -973,8 +1001,11 @@ public final class Executor {
     /// typed keys at the element's centre when AX focus or press fails;
     /// refuse with `ax_focus_failed` instead, so the brain checks the line
     /// the normal way before it is sent again.
+    /// `live`: as in `execute`.
     public func executeElement(_ cmd: Command, node: AXNode, expected: ElementSnapshot, mapping: Mapping?,
-                               axOnly: Bool = false) -> ExecOutcome {
+                               axOnly: Bool = false, live: @escaping () -> Bool = { true }) -> ExecOutcome {
+        self.live = live
+        defer { self.live = { true } }
         injected.begin()
         defer { injected.end() }
         let selection = selectedAll
@@ -999,6 +1030,7 @@ public final class Executor {
         if mode == .dryRun {
             return ExecOutcome(ok: true, via: "dry-run", postedAt: clock.now(), observed: node.summary, cursor: center)
         }
+        guard live() else { return Self.stoppedOutcome }  // reading the element again can take seconds
         if !held.isEmpty && lastPID != pid {
             releaseAll()
             return fail("target_changed")
@@ -1075,6 +1107,7 @@ public final class Executor {
             guard c.ok else { return c }
             clicked = true
         }
+        guard live() else { return Self.stoppedOutcome }
         if let out = axInsert() { return out }
         if mode == .drive && frontmostPID() != pid {
             if !clicked {
@@ -1097,7 +1130,7 @@ public final class Executor {
         let deadline = Date().addingTimeInterval(frontmostWait)
         while true {
             if frontmostPID() == pid { return true }
-            if !(Date() < deadline) { return false }  // `<` only: see #1167
+            if !(Date() < deadline) || !live() { return false }  // `<` only: see #1167
             usleep(20_000)
         }
     }

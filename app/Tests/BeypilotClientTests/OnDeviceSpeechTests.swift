@@ -13,6 +13,8 @@ final class FakeRecognizer: OnDeviceRecognizer {
     var allowed: Bool
     var result: Result<String, Error>
     var heard: [Data] = []
+    /// Runs while the recognizer works on a recording.
+    var working: () async -> Void = {}
 
     init(onDevice: Bool = true, onDeviceLanguages: Set<String>? = nil, allowed: Bool = true,
          result: Result<String, Error> = .success("open safari")) {
@@ -29,6 +31,7 @@ final class FakeRecognizer: OnDeviceRecognizer {
     func authorize() async -> Bool { allowed }
     func transcribe(_ pcm: Data, locale: Locale) async throws -> String {
         heard.append(pcm)
+        await working()
         return try result.get()
     }
 }
@@ -199,5 +202,37 @@ final class FakeRecognizer: OnDeviceRecognizer {
         private var on = false
         func set() { lock.withLock { on = true } }
         var isSet: Bool { lock.withLock { on } }
+    }
+
+    /// Apple's recognizer can take a while. Esc twice or Stop meanwhile ends
+    /// that request too: its text is not sent and input stays stopped.
+    @Test(arguments: [true, false]) func aStopWhileItTranscribesDropsTheRequest(escTwice: Bool) async throws {
+        let r = FakeRecognizer()
+        let finish = Flag()
+        r.working = { while !finish.isSet { try? await Task.sleep(nanoseconds: 2_000_000) } }
+        let (s, sent, errors) = session(r)
+        talk(s)
+        audioError(s, fallback: true)
+        try await waitFor { !r.heard.isEmpty }
+        if escTwice { s.userInput(.killAll) } else { s.userStop() }
+        finish.set()
+        try await Task.sleep(nanoseconds: 200_000_000)
+        #expect(s.stopped)
+        #expect(!sent().contains { $0.type == EventType.inputTextAppend } && errors().isEmpty)
+    }
+
+    /// The brain's resting label also clears the queue, but is no stop.
+    @Test func theListeningLabelDoesNotDropTheRequest() async throws {
+        let r = FakeRecognizer()
+        let finish = Flag()
+        r.working = { while !finish.isSet { try? await Task.sleep(nanoseconds: 2_000_000) } }
+        let (s, sent, _) = session(r)
+        talk(s)
+        audioError(s, fallback: true)
+        try await waitFor { !r.heard.isEmpty }
+        s.handle(Envelope(type: EventType.labelUpdated, ts: 0, data: ["label": .string("Listening")]))
+        finish.set()
+        try await waitFor { sent().contains { $0.type == EventType.inputTextAppend } }
+        #expect(sent().contains { $0.type == EventType.inputTextAppend })
     }
 }

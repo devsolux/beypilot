@@ -332,6 +332,7 @@ public final class ClientSession {
     public func close() {
         closed = true
         stopped = true
+        stops += 1
         connection.onEvent = nil
         connection.onOpen = nil
         connection.onClose = nil
@@ -601,6 +602,10 @@ public final class ClientSession {
         var copy: Data { lock.withLock { pcm } }
     }
 
+    /// How often the user stopped (or the session closed), on the main
+    /// thread. `stopped` cannot tell a late result: the next request clears it.
+    private var stops = 0
+
     let talk = TalkAudio()
     /// The kept recording (tests).
     var talkPCM: Data { talk.copy }
@@ -610,7 +615,8 @@ public final class ClientSession {
     /// Apple's on-device speech tries the copy kept on this Mac. The text goes
     /// to the brain like a typed request; when nothing on this Mac can
     /// transcribe it, the brain's message (which says what to set up) shows.
-    func transcribeOnDevice(_ pcm: Data, after e: ErrorEvent) async {
+    /// `stop`: `stops` when this began; one more since then drops the text.
+    func transcribeOnDevice(_ pcm: Data, after e: ErrorEvent, asOf stop: Int) async {
         let recognizer = config.onDeviceSpeech
         let locale = SpeechFallback.onDeviceLocale(config.speechLocale, recognizer: recognizer)
         let choice = await SpeechFallback.choose(brainAsked: e.speech_fallback == true, recognizer: recognizer,
@@ -620,10 +626,12 @@ public final class ClientSession {
             text = try? await recognizer.transcribe(pcm, locale: locale)
         }
         let heard = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        await MainActor.run { self.finishOnDevice(heard, after: e) }
+        await MainActor.run { self.finishOnDevice(heard, after: e, asOf: stop) }
     }
 
-    func finishOnDevice(_ text: String, after e: ErrorEvent) {
+    func finishOnDevice(_ text: String, after e: ErrorEvent, asOf stop: Int) {
+        // Stopped while it transcribed: that request ended with the stop.
+        guard stops == stop else { return }
         guard !text.isEmpty else {
             overlay?.model.showError(CompanionNotice.error(code: e.code, message: e.message).short)
             events.error(e)
@@ -1040,7 +1048,9 @@ public final class ClientSession {
                 if e.code == "audio", e.speech_fallback == true, config.onDeviceSpeech != nil {
                     let pcm = talk.take()
                     if !pcm.isEmpty {
-                        Task { await self.transcribeOnDevice(pcm, after: e) }
+                        guard !stopped else { return }  // stopped since: that request is over
+                        let stop = stops
+                        Task { await self.transcribeOnDevice(pcm, after: e, asOf: stop) }
                         return
                     }
                 }
@@ -1366,7 +1376,7 @@ public final class ClientSession {
         work.async { [weak self] in
             // Stopped while this waited on the queue: post nothing.
             guard let self, self.generation == ticket else { return }
-            let out = backend.execute(command, mapping: mapping)
+            let out = backend.execute(command, mapping: mapping, live: { self.generation == ticket })
             DispatchQueue.main.async {
                 guard self.generation == ticket else { return }
                 self.finish(cmd, out)
@@ -1407,7 +1417,7 @@ public final class ClientSession {
             // Stopped while this waited on the queue: post nothing.
             guard let self, self.generation == ticket else { return }
             let out = backend.executeElement(command, node: entry.ref, expected: entry.snapshot, mapping: mapping,
-                                             axOnly: cmd.ax_only == true)
+                                             axOnly: cmd.ax_only == true, live: { self.generation == ticket })
             DispatchQueue.main.async {
                 guard self.generation == ticket else { return }
                 if out.ok, case .draw(let d) = command, let area = out.area {
@@ -1475,6 +1485,7 @@ public final class ClientSession {
         queue.removeAll()
         insertPending = false
         if scope == .escape {
+            stops += 1
             voice.flush()
             escapePressed()
         }
