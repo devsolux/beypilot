@@ -59,6 +59,30 @@ def test_layout_key_up_uses_original_code():
     assert sent == [((12, True), 0x20000), ((12, False), 0x20000)]
 
 
+@pytest.mark.parametrize("text", ["\U0001f600" * 20, "a" + "\U0001f600" * 19, "x" * 20])
+def test_typed_text_reaches_macos_in_pieces_it_takes(monkeypatch, text):
+    """macOS takes 20 UTF-16 units in one keyboard event, and an emoji is two:
+    20 emoji went out as one event of 40 units."""
+    from types import SimpleNamespace
+
+    from beypilot.act import quartz
+
+    monkeypatch.setattr(quartz.time, "sleep", lambda s: None)
+    backend = quartz.QuartzBackend.__new__(quartz.QuartzBackend)
+    backend.source = None
+    sent = []
+    backend.Q = SimpleNamespace(
+        CGEventCreateKeyboardEvent=lambda source, code, down: {"down": down},
+        CGEventKeyboardSetUnicodeString=lambda event, units, s: event.update(units=units, text=s),
+    )
+    backend._post = lambda event, flags: sent.append(event)
+    for event in plan(f'type "{text}"'):
+        backend.post(event)
+    assert all(e["units"] == len(e["text"].encode("utf-16-le")) // 2 <= 20 for e in sent)
+    assert [e["down"] for e in sent] == [True, False] * (len(sent) // 2)
+    assert "".join(e["text"] for e in sent if e["down"]) == text
+
+
 def test_parse_combo_plus_and_safety():
     from beypilot.safety.gate import SafetyGate
 

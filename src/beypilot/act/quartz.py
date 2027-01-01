@@ -11,6 +11,22 @@ import time
 from .events import OSEvent
 
 OUR_TAG = 0x05C7D1FE  # "beypilot" marker in kCGEventSourceUserData
+UNICODE_UNITS = 20  # CGEventKeyboardSetUnicodeString takes up to 20 UTF-16 units
+
+
+def _utf16_units(text: str) -> int:
+    return len(text.encode("utf-16-le")) // 2
+
+
+def _unicode_pieces(text: str) -> list[str]:
+    """`text` in pieces of at most UNICODE_UNITS. A planned chunk counts
+    characters, and an emoji is two units; no character is split."""
+    pieces = [""]
+    for ch in text:
+        if _utf16_units(pieces[-1] + ch) > UNICODE_UNITS:
+            pieces.append("")
+        pieces[-1] += ch
+    return pieces
 
 
 class QuartzBackend:
@@ -148,11 +164,12 @@ class QuartzBackend:
                 self.down_flags.pop(e.key, None)
             return
         if e.kind == "unicode":
-            for down in (True, False):
-                ev = Q.CGEventCreateKeyboardEvent(self.source, 0, down)
-                Q.CGEventKeyboardSetUnicodeString(ev, len(e.text.encode("utf-16-le")) // 2, e.text)
-                self._post(ev, e.flags)
-            time.sleep(0.004)
+            for text in _unicode_pieces(e.text):
+                for down in (True, False):
+                    ev = Q.CGEventCreateKeyboardEvent(self.source, 0, down)
+                    Q.CGEventKeyboardSetUnicodeString(ev, _utf16_units(text), text)
+                    self._post(ev, e.flags)
+                time.sleep(0.004)
             return
         if e.kind == "scroll":
             ev = Q.CGEventCreateScrollWheelEvent(self.source, Q.kCGScrollEventUnitLine, 2, e.dy, e.dx)

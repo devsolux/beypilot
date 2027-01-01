@@ -76,7 +76,7 @@ class HeldState:
 
 # Pixels per scroll "line" in the screenshot space the model sees.
 SCROLL_PX_PER_LINE = 40
-TYPE_CHUNK = 20  # CGEventKeyboardSetUnicodeString handles up to 20 UTF-16 units
+TYPE_CHUNK = 20  # characters per event; quartz.py splits one macOS cannot take whole
 
 
 def plan_events(cmd: Command, mapping: Mapping | None, held: HeldState) -> list[OSEvent]:
