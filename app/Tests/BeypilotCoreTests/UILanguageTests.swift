@@ -121,11 +121,11 @@ import Testing
     }
 
     @Test func aMissingTranslationFallsBackForThatMessageOnly() {
-        let catalog = Catalog.shared.removing("Speed", in: .ar)
-        #expect(words("Speed", .ar, "ar_EG", catalog) == "Speed")
+        let catalog = Catalog.shared.removing("Behaviour", in: .ar)
+        #expect(words("Behaviour", .ar, "ar_EG", catalog) == "Behaviour")
         #expect(words("Settings", .ar, "ar_EG", catalog) == words("Settings", .ar, "ar_EG"))
         #expect(Bidi.hasRightToLeft(words("Settings", .ar, "ar_EG", catalog)))
-        #expect(words("Speed", .de, "de_DE", catalog) == words("Speed", .de, "de_DE"))
+        #expect(words("Behaviour", .de, "de_DE", catalog) == words("Behaviour", .de, "de_DE"))
     }
 
     /// The English form is picked by English rules when Arabic has none.

@@ -81,14 +81,6 @@ struct SettingsView: View {
                 LabeledContent(L("Input mode")) {
                     ModeSegments(mode: $state.mode, driveAllowed: state.driveConsent).frame(width: 320)
                 }
-                VStack(alignment: .leading, spacing: 2) {
-                    Picker(L("Speed"), selection: Binding(get: { (state.speed * 2).rounded() / 2 }, set: { state.speed = $0 })) {
-                        let speeds: [(Double, String)] = [(0, L("Careful")), (0.5, L("Normal")), (1, L("Fast"))]
-                        ForEach(segments(speeds, in: state.language), id: \.0) { Text($0.1).tag($0.0) }
-                    }
-                    .pickerStyle(.segmented)
-                    Text(L("Careful waits for the screen to settle after every step.")).font(T.callout).foregroundStyle(P.ink2)
-                }
                 Toggle(L("Show the buddy"), isOn: $state.showBuddy)
                 Toggle(L("Follow my cursor when idle"), isOn: $state.followCursor)
             }

@@ -88,20 +88,6 @@ extension Catalog {
             fr: "Mode de saisie",
             ar: "وضع الإدخال"),
         Entry(
-            "Speed",
-            de: "Geschwindigkeit",
-            tr: "Hız",
-            es: "Velocidad",
-            fr: "Vitesse",
-            ar: "السرعة"),
-        Entry(
-            "Careful",
-            de: "Sorgfältig",
-            tr: "Dikkatli",
-            es: "Cuidadoso",
-            fr: "Prudent",
-            ar: "متأنٍّ"),
-        Entry(
             "Fast",
             de: "Schnell",
             tr: "Hızlı",
@@ -122,13 +108,6 @@ extension Catalog {
             es: "Normal",
             fr: "Normal",
             ar: "عادي"),
-        Entry(
-            "Careful waits for the screen to settle after every step.",
-            de: "„Sorgfältig“ wartet nach jedem Schritt, bis der Bildschirm zur Ruhe kommt.",
-            tr: "Dikkatli, her adımdan sonra ekranın durulmasını bekler.",
-            es: "«Cuidadoso» espera a que la pantalla se estabilice después de cada paso.",
-            fr: "«\u{A0}Prudent\u{A0}» attend que l’écran se stabilise après chaque étape.",
-            ar: "ينتظر الوضع «متأنٍّ» استقرار الشاشة بعد كل خطوة."),
         Entry(
             "Show the buddy",
             de: "Begleiter anzeigen",

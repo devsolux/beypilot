@@ -269,7 +269,6 @@ final class AppState: ObservableObject {
     }
     @Published var showBuddy: Bool { didSet { defaults.set(showBuddy, forKey: "showBuddy"); overlay.model.visible = showBuddy } }
     @Published var followCursor: Bool { didSet { defaults.set(followCursor, forKey: "followCursor"); overlay.model.followPointer = followCursor } }
-    @Published var speed: Double { didSet { defaults.set(speed, forKey: "speed") } }
     @Published var letModelSeeBeypilot: Bool {
         didSet {
             defaults.set(letModelSeeBeypilot, forKey: "seeBeypilot")
@@ -606,7 +605,6 @@ final class AppState: ObservableObject {
         countdown = min(10, max(1, storedCountdown))
         showBuddy = d.object(forKey: "showBuddy") as? Bool ?? true
         followCursor = d.object(forKey: "followCursor") as? Bool ?? true
-        speed = d.object(forKey: "speed") as? Double ?? 0.5
         settingsPane = d.string(forKey: "settingsPane").flatMap(SettingsView.Pane.init(rawValue:)) ?? .general
         letModelSeeBeypilot = d.bool(forKey: "seeBeypilot")
         drawingOn = d.object(forKey: "drawingOn") as? Bool ?? true
