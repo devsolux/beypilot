@@ -154,7 +154,7 @@ class GeminiProvider:
                 raise
             if retried and yielded:
                 self.thinking = None
-            self.timing.mark_done()
+            self.timing.stream_ended()
             return
 
 

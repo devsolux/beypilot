@@ -3,7 +3,9 @@ line (public #1483): `click 640 300` cut to `click 640 3` is a valid command
 the model never meant. The finished lines before the cut still run."""
 
 import asyncio
+import json
 
+import httpx
 import pytest
 
 from beypilot.providers import get_provider
@@ -134,6 +136,42 @@ def test_a_reply_a_provider_ended_early_counts_as_cut(mock, monkeypatch, spec, e
     p = get_provider(spec, cfg_with(monkeypatch, **env))
     assert "".join(collect(p)) == "click 6"
     assert p.timing.truncated and p.timing.cut_reason == reason
+
+
+STREAMS = [
+    ("openai-compatible:m", "choices", {"delta": {"content": "{text}"}}, "finish_reason", "stop"),
+    ("openrouter:some/model", "choices", {"delta": {"content": "{text}"}}, "finish_reason", "stop"),
+    ("deepseek:deepseek-flash", "choices", {"delta": {"content": "{text}"}}, "finish_reason", "stop"),
+    ("vercel:some/model", "choices", {"delta": {"content": "{text}"}}, "finish_reason", "stop"),
+    (
+        "gemini:gemini-3.1-flash-lite",
+        "candidates",
+        {"content": {"parts": [{"text": "{text}"}]}},
+        "finishReason",
+        "STOP",
+    ),
+]
+KEYS = dict.fromkeys(
+    ("OPENAI_COMPATIBLE_API_KEY", "OPENROUTER_API_KEY", "DEEPSEEK_API_KEY", "AI_GATEWAY_API_KEY", "GEMINI_API_KEY"), "k"
+)
+
+
+@pytest.mark.parametrize(("spec", "rows", "row", "reason", "stop"), STREAMS)
+@pytest.mark.parametrize("end", ["nothing", "reason", "done"])
+def test_a_stream_that_breaks_off_does_not_run_its_half_written_line(
+    mock, monkeypatch, spec, rows, row, reason, stop, end
+):
+    """A server that goes away can close the stream like a finished one. Only
+    a finish reason or [DONE] says that the last line is whole."""
+    body = json.dumps({rows: [row]}).replace("{text}", r"click 640 300\nclick 640 3")
+    events = [body] + [json.dumps({rows: [{reason: stop}]})] * (end == "reason") + ["[DONE]"] * (end == "done")
+    mock(lambda r: httpx.Response(200, text="".join(f"data: {e}\n\n" for e in events)))
+    monkeypatch.setenv("BEYPILOT_OPENAI_COMPATIBLE_BASE_URL", "https://example.invalid/v1")
+    brain, _, backend, _ = _live("unused", max_turns=1)
+    brain.provider = get_provider(spec, cfg_with(monkeypatch, **KEYS))
+    asyncio.run(brain.run("click the button"))
+    assert _clicks(backend) == (1 if end == "nothing" else 2)
+    assert brain.provider.timing.cut_reason == ("the stream broke off" if end == "nothing" else "")
 
 
 def test_the_model_is_told_why_its_reply_ended_early():

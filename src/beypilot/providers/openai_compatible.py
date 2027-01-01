@@ -116,7 +116,7 @@ class OpenAICompatibleProvider:
             if usage:
                 self.timing.input_tokens = usage.get("prompt_tokens")
                 self.timing.output_tokens = usage.get("completion_tokens")
-        self.timing.mark_done()
+        self.timing.stream_ended()
 
 
 def is_ollama(vendor: str, base_url: str) -> bool:

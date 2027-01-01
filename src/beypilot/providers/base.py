@@ -191,9 +191,11 @@ class StreamTiming:
     # line may be cut in the middle, so the loop does not run it.
     truncated: bool = False
     cut_reason: str = ""  # what the provider called it, "" = the token limit
+    ended: bool = False  # the provider said the reply is over: a finish reason or [DONE]
 
     def finished(self, reason: object) -> None:
         """Record the reason a provider gave for the end of its reply."""
+        self.ended = self.ended or bool(reason)
         if ended_early(reason):
             self.truncated = True
             self.cut_reason = "" if reason in TOKEN_LIMIT else redact_provider_text(str(reason))[:40]
@@ -205,6 +207,14 @@ class StreamTiming:
     def mark_token(self) -> None:
         if self.first_token_at is None:
             self.first_token_at = time.monotonic()
+
+    def stream_ended(self) -> None:
+        """No more events. A server or proxy that went away in the middle of a
+        reply can close the stream like a finished one: only the provider's own
+        end mark tells them apart."""
+        if not self.ended:
+            self.finished("the stream broke off")
+        self.mark_done()
 
     def mark_done(self) -> None:
         self.done_at = time.monotonic()

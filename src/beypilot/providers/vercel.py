@@ -131,7 +131,7 @@ class VercelProvider(OpenAICompatibleProvider):
             if call["name"]:
                 self.timing.mark_token()
                 yield "\n" + tool_call_line(call["name"], call["arguments"], tools) + "\n"
-        self.timing.mark_done()
+        self.timing.stream_ended()
 
 
 def create(model: str, config) -> VercelProvider:

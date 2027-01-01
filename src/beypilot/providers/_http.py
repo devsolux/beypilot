@@ -116,7 +116,7 @@ async def sse_lines(resp: httpx.Response) -> AsyncIterator[str]:
         yield pending.removesuffix("\r")
 
 
-async def _sse_data(resp: httpx.Response) -> AsyncIterator[str | None]:
+async def _sse_data(resp: httpx.Response, timing: StreamTiming | None = None) -> AsyncIterator[str | None]:
     """Mark event boundaries with None, including a missing final blank line."""
     saw_data = False
     async for line in sse_lines(resp):
@@ -128,6 +128,8 @@ async def _sse_data(resp: httpx.Response) -> AsyncIterator[str | None]:
                 continue
             saw_data = True
             if data == "[DONE]":
+                if timing:
+                    timing.ended = True
                 break
             yield data
     if not saw_data:
@@ -173,7 +175,7 @@ async def sse_json(
                 retry_after=parse_retry_after(resp.headers.get("retry-after")),
             )
         pending: list[str] = []
-        async for data in _sse_data(resp):
+        async for data in _sse_data(resp, timing):
             if data is None:
                 if not pending:
                     continue
