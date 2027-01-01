@@ -146,7 +146,7 @@ BIN = r"D:\Programs\Beypilot\bin"
     [
         ("", BIN),
         (r"C:\a;%USERPROFILE%\b", rf"C:\a;%USERPROFILE%\b;{BIN}"),
-        ("C:\\a;", f"C:\\a;{BIN}"),
+        ("C:\\a;", f"C:\\a;{BIN};"),
         (f"C:\\a;{BIN.upper()}\\;C:\\b", f"C:\\a;{BIN.upper()}\\;C:\\b"),  # there already, written another way
         (f'"{BIN}"', f'"{BIN}"'),
     ],
@@ -154,6 +154,12 @@ BIN = r"D:\Programs\Beypilot\bin"
 def test_the_users_path_gets_one_entry(value, added):
     assert user_path.changed(value, "add", BIN) == added
     assert user_path.changed(added, "add", BIN) == added
+
+
+@pytest.mark.parametrize("value", ["", "C:\\a", "C:\\a;", r"%USERPROFILE%\a;;C:\b;", ";"])
+def test_the_users_path_is_the_same_after_an_uninstall(value):
+    """Windows itself ends the user's PATH with a semicolon."""
+    assert user_path.changed(user_path.changed(value, "add", BIN), "remove", BIN) == value
 
 
 def test_only_our_path_entry_is_removed():

@@ -20,7 +20,9 @@ def changed(value: str, action: str, folder: str) -> str:
         return ";".join(entry for entry in entries if not same(entry))
     if any(same(entry) for entry in entries):
         return value
-    return folder if not value else value + ("" if value.endswith(";") else ";") + folder
+    # Windows ends the user's PATH with a semicolon: then ours has one too, and
+    # taking the entry out again leaves the value as it was.
+    return f"{value}{folder};" if value.endswith(";") else f"{value};{folder}" if value else folder
 
 
 def main(argv: list[str]) -> int:

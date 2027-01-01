@@ -281,8 +281,12 @@ def main(argv: list[str]) -> int:
     output(folder() / "uninstall.exe", "/S")
     wait("the folder and the keys are gone", lambda: not folder().exists() and values(HUB_KEY) is None)
     wait("nothing is left behind", lambda: not list(folder().parent.glob("Beypilot*")))
-    if values(UNINSTALL_KEY) is not None or shortcut().exists() or user_path() != before:
-        raise fail("the uninstaller left its entry, the Start menu entry or the PATH entry behind")
+    if (entry := values(UNINSTALL_KEY)) is not None:
+        raise fail(f"the uninstaller left its entry in Installed apps: {entry}")
+    if shortcut().exists():
+        raise fail(f"the uninstaller left the Start menu entry {shortcut()}")
+    if (after := user_path()) != before:
+        raise fail(f"the user's PATH was {before} before the installation and is {after} now")
     print(f"{installer.name}: PASS")
     return 0
 
