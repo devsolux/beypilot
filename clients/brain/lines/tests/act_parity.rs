@@ -235,6 +235,33 @@ fn event_plans_match_python() {
     report("event plan", cases.len(), &diffs);
 }
 
+/// `hold cmd`, `press cmd+c`, `press v`: as in `tests/test_act.py`, the press
+/// must not let go of the Cmd an earlier line holds.
+#[test]
+fn a_press_leaves_a_modifier_held_before_it_down() {
+    let mut held = HeldState::default();
+    let mut plan = |verb: &str, a: Value| -> Vec<(&'static str, String, u64)> {
+        plan_events(verb, &obj(&a), None, &mut held)
+            .unwrap()
+            .into_iter()
+            .map(|e| (e.kind, e.key.unwrap_or_default(), e.flags))
+            .collect()
+    };
+    let (cmd, shift) = (0x10_0000, 0x2_0000);
+    plan("hold", json!({"key": "cmd", "modifier": true}));
+    assert_eq!(
+        plan("press", json!({"keys": ["cmd", "shift", "c"]})),
+        [
+            ("key_down", "shift".to_string(), cmd | shift),
+            ("key_down", "c".to_string(), cmd | shift),
+            ("key_up", "c".to_string(), cmd | shift),
+            ("key_up", "shift".to_string(), cmd),
+        ]
+    );
+    assert_eq!(plan("press", json!({"keys": ["cmd", "v"]})).len(), 2);
+    assert_eq!(held.keys, ["cmd"]);
+}
+
 #[test]
 fn mappings_match_python() {
     let a = act();

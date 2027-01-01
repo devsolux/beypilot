@@ -301,7 +301,13 @@ pub fn plan_events(
                 .iter()
                 .map(|k| k.as_str().ok_or(PlanError::Invalid))
                 .collect::<Result<_, _>>()?;
-            let mods: Vec<&str> = keys.iter().copied().filter(|k| MODIFIERS.contains(k)).collect();
+            // A modifier held by an earlier line stays down: its key_up here
+            // would end that hold while the gate still counts it.
+            let mods: Vec<&str> = keys
+                .iter()
+                .copied()
+                .filter(|k| MODIFIERS.contains(k) && !held.keys.iter().any(|h| h == k))
+                .collect();
             let mains: Vec<&str> = keys.iter().copied().filter(|k| !MODIFIERS.contains(k)).collect();
             let flags = f | flags_for(mods.iter().copied());
             let mut evs = vec![];

@@ -616,6 +616,38 @@ fn esc(t: f64) -> UserEvent {
     }
 }
 
+/// `hold ctrl`, `press control+c`, `press v`: the key up of the press let go
+/// of the held Ctrl, and the next line typed a plain v.
+#[test]
+fn a_press_leaves_a_modifier_held_before_it_down() {
+    let (mut c, mut brain, h) = drive_session();
+    let r = command(
+        &mut brain,
+        &mut c,
+        json!([
+            cmd("c1", "hold ctrl"),
+            cmd("c2", "press control+shift+c"),
+            cmd("c3", "press ctrl"),
+            cmd("c4", "press v"),
+        ]),
+    );
+    assert!(r.iter().all(|r| r["ok"] == json!(true)), "{r:?}");
+    let posted: Vec<String> = h.posted.borrow().iter().map(|(_, e)| e.to_string()).collect();
+    assert_eq!(
+        posted,
+        [
+            "key_down ctrl",
+            "key_down shift",
+            "key_down c",
+            "key_up c",
+            "key_up shift",
+            "key_down v",
+            "key_up v",
+        ]
+    );
+    assert_eq!(h.held.borrow().names(), ["ctrl"]);
+}
+
 #[test]
 fn escape_twice_releases_what_the_agent_holds() {
     let (mut c, mut brain, h) = drive_session();

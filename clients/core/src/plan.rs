@@ -242,6 +242,31 @@ pub fn plan(line: &Line, map: &Mapping) -> Result<Vec<PlannedEvent>, String> {
     })
 }
 
+/// A modifier under one name (`ctrl` is `control`); None for any other key.
+fn modifier(key: &str) -> Option<&str> {
+    Some(match key {
+        "ctrl" => "control",
+        "alt" => "option",
+        "win" | "super" => "cmd",
+        "shift" | "control" | "option" | "cmd" | "rightshift" | "rightcontrol" | "rightoption" | "rightcmd" | "fn" => {
+            key
+        }
+        _ => return None,
+    })
+}
+
+/// Take the modifiers in `held` (`Held::names`) out of a `press`: they are
+/// down already, and a key up would end the earlier `hold` while the brain
+/// still counts it. The rule of `plan_events` in the brain and the macOS
+/// client's `EventPlanner`.
+pub fn leave_held(events: &mut Vec<PlannedEvent>, held: &[String]) {
+    let down: Vec<&str> = held.iter().filter_map(|k| modifier(k)).collect();
+    events.retain(|e| match e {
+        PlannedEvent::KeyDown { key } | PlannedEvent::KeyUp { key } => modifier(key).is_none_or(|m| !down.contains(&m)),
+        _ => true,
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

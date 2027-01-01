@@ -551,7 +551,13 @@ impl<T: Transport> Client<T> {
             .find(|(s, _)| *s == seq)
             .map(|(_, m)| *m)
             .ok_or("no_frame_mapping")?;
-        let events = plan::plan(&line, &mapping)?;
+        let mut events = plan::plan(&line, &mapping)?;
+        if matches!(line, Line::Press { .. }) {
+            plan::leave_held(&mut events, &self.b.input.held());
+            if events.is_empty() {
+                return Ok(json!({ "via": "noop" })); // only keys that are down already
+            }
+        }
         if self.cfg.mode == Mode::DryRun {
             let planned: Vec<String> = events.iter().map(ToString::to_string).collect();
             return Ok(json!({ "via": "dry-run", "planned": planned }));

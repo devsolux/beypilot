@@ -135,7 +135,9 @@ def plan_events(cmd: Command, mapping: Mapping | None, held: HeldState) -> list[
 
     if v == "press":
         keys = a["keys"]
-        mods = [k for k in keys if k in MODIFIERS]
+        # A modifier held by an earlier line stays down: its key_up here would
+        # end that hold while the gate still counts it.
+        mods = [k for k in keys if k in MODIFIERS and k not in held.keys]
         mains = [k for k in keys if k not in MODIFIERS] or []
         flags = f | flags_for(mods)
         evs = []

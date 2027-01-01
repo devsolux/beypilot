@@ -197,6 +197,26 @@ def test_hold_applies_flags_to_clicks_and_release_all():
     assert held.describe() == "none"
 
 
+def test_a_press_leaves_a_modifier_held_before_it_down():
+    """`hold cmd`, `press cmd+c`, `press v`: the press let Cmd go, so the v
+    was typed as a letter while the gate still counted Cmd as held."""
+    backend = DryRunBackend()
+    executor = Executor(backend, SessionClock())
+    for line in ("hold cmd", "press cmd+shift+c", "press v"):
+        asyncio.run(executor.execute(parse_line(line), None))
+    cmd, shift = MODIFIER_FLAGS["cmd"], MODIFIER_FLAGS["shift"]
+    assert [(e.kind, e.key, e.flags) for e in backend.posted] == [
+        ("key_down", "cmd", cmd),
+        ("key_down", "shift", cmd | shift),
+        ("key_down", "c", cmd | shift),
+        ("key_up", "c", cmd | shift),
+        ("key_up", "shift", cmd),
+        ("key_down", "v", cmd),
+        ("key_up", "v", cmd),
+    ]
+    assert executor.held.keys == ["cmd"]
+
+
 def test_type_chunks_and_scroll_direction():
     evs = plan('type "' + "x" * 45 + '"')
     assert [len(e.text) for e in evs] == [20, 20, 5]

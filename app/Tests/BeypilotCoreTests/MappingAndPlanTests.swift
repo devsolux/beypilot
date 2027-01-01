@@ -60,6 +60,20 @@ import Testing
         ])
     }
 
+    /// The held key is not pressed and let go again: it stays down after the chord.
+    @Test func aChordLeavesAHeldModifierDown() throws {
+        var held = HeldState()
+        _ = try EventPlanner.plan(.hold(key: "cmd"), mapping: nil, held: &held)
+        let evs = try EventPlanner.plan(.press(keys: ["cmd", "shift", "c"]), mapping: nil, held: &held)
+        #expect(evs.map(\.describe) == [
+            "key_down(shift=0x38) flags=0x120000",
+            "key_down(c=0x08) flags=0x120000",
+            "key_up(c=0x08) flags=0x120000",
+            "key_up(shift=0x38) flags=0x100000",
+        ])
+        #expect(held.keys == ["cmd"])
+    }
+
     @Test func holdMouseMakesMoveADrag() throws {
         var held = HeldState()
         let m = Mapping(shotW: 100, shotH: 100, display: DisplayGeometry(id: 1, x: 0, y: 0, widthPt: 100, heightPt: 100, scale: 1))
