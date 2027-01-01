@@ -143,19 +143,23 @@ fn output_sharing(sharing: &Option<String>, output: &mut dyn FnMut(String)) {
     }
 }
 
-/// `~/.beypilot/client-consent.json`: the user's home, USERPROFILE first on
-/// Windows (a HOME set by Git Bash or MSYS may point elsewhere), HOME first
-/// everywhere else.
+/// `~/.beypilot/client-consent.json`.
 pub fn default_path() -> Option<PathBuf> {
+    Some(home()?.join(".beypilot").join(FILE))
+}
+
+/// The user's home, USERPROFILE first on Windows (a HOME set by Git Bash or
+/// MSYS may point elsewhere), HOME first everywhere else.
+pub(crate) fn home() -> Option<PathBuf> {
     let order = if cfg!(windows) {
         ["USERPROFILE", "HOME"]
     } else {
         ["HOME", "USERPROFILE"]
     };
-    let home = order
+    order
         .iter()
-        .find_map(|name| std::env::var_os(name).filter(|h| !h.is_empty()))?;
-    Some(Path::new(&home).join(".beypilot").join(FILE))
+        .find_map(|name| std::env::var_os(name).filter(|h| !h.is_empty()))
+        .map(PathBuf::from)
 }
 
 fn create_private_dir(dir: &Path) -> std::io::Result<()> {

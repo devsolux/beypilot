@@ -115,7 +115,11 @@ model only when you named one (`decider` / `stt` in the config file,
 `BEYPILOT_DECIDER` / `BEYPILOT_STT`, `--decider` / `--stt`). Both
 clients print at the start of every run which hosted services the brain sends
 the screen, text or audio to, from its `session.created`; a job a brain leaves
-out (the protocol requires all of them) is printed as "an unknown service". `Beypilot.AppImage brain`
+out (the protocol requires all of them) is printed as "an unknown service". A
+self-hosted server is named when its address is not loopback
+(`BEYPILOT_<VENDOR>_BASE_URL`, else `[base_urls]` in
+`~/.config/beypilot/config.toml`) or cannot be read from that file, and an
+Ollama `cloud` model names Ollama Cloud (ollama.com). `Beypilot.AppImage brain`
 and `beypilot-brain.cmd` run by hand do not add the flag.
 
 Consent before the first frame: a run without `--text` connects, prints

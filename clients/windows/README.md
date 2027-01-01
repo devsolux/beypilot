@@ -193,10 +193,13 @@ and `beypilot-windows` both work by name in a new terminal (public #1105).
   saying so (public #1250). Every run then prints which hosted services the
   brain sends the screen, text or audio to, from its `session.created`, for
   example `hosted services the brain sends screen, text or audio to:
-  Anthropic (planner)`. A self-hosted server is named when its
-  `BEYPILOT_<VENDOR>_BASE_URL` in this shell is not loopback; an
-  OpenAI-compatible server without one is named as "set in the brain's
-  config". `beypilot-brain.cmd` run by hand does not add the flag.
+  Anthropic (planner)`. A self-hosted server is named when its address is
+  not loopback: `BEYPILOT_<VENDOR>_BASE_URL` in this shell, else
+  `[base_urls]` in `%USERPROFILE%\.config\beypilot\config.toml`, as the
+  brain reads them. An OpenAI-compatible server without an address, or an
+  address this client cannot read in that file, is named as "set in the
+  brain's config". An Ollama `cloud` model names Ollama Cloud (ollama.com).
+  `beypilot-brain.cmd` run by hand does not add the flag.
 
 - **What a user sees.** The installer shows the license, its progress and a
   last page that says where Beypilot was installed and that it is in the

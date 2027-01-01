@@ -10,6 +10,7 @@
 //! captured or touched. Without `--fake` the OS backends are used once they
 //! exist. A headless client denies every confirmation.
 
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use crate::backend::Backends;
@@ -209,7 +210,19 @@ pub fn run_with_output(
     client_name: &str,
     a: &Args,
     backends: Backends,
+    hooks: RunHooks,
+    output: impl FnMut(String),
+) -> Result<(), String> {
+    run_from_home(client_name, a, backends, hooks, consent::home(), output)
+}
+
+/// [`run_with_output`] with the brain's config under `home`.
+fn run_from_home(
+    client_name: &str,
+    a: &Args,
+    backends: Backends,
     mut hooks: RunHooks,
+    home: Option<PathBuf>,
     mut output: impl FnMut(String),
 ) -> Result<(), String> {
     // Don't submit a task the client would abandon at once.
@@ -250,7 +263,8 @@ pub fn run_with_output(
     } else {
         output(format!("{NOT_VERIFIED} at {}", a.brain));
     }
-    output(disclosure::line(&created, &disclosure::env_base_url));
+    let addresses = disclosure::addresses(home);
+    output(disclosure::line(&created, &addresses));
     // No request, no frame: a bare launch (the Linux menu entry, the Windows
     // Start menu check) only checks the connection and sends no frame. The
     // binaries give such a run the fake backends, so no screen backend (on
@@ -262,7 +276,7 @@ pub fn run_with_output(
     // Real runs: the user accepts the recipients before the first frame.
     if let Some(gate) = &mut hooks.consent {
         // A brain on another machine receives the screen itself.
-        let mut recipients = disclosure::recipients(&created, &disclosure::env_base_url);
+        let mut recipients = disclosure::recipients(&created, &addresses);
         recipients.extend(disclosure::brain_recipient(&a.brain));
         gate.check(&recipients, &mut output)?;
     }
@@ -665,6 +679,50 @@ mod tests {
         assert_eq!(brain.join().unwrap().frames, 0);
         assert!(asked.borrow()[0].contains("OpenAI is new"), "{:?}", asked.borrow());
         let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn a_server_address_added_to_the_brains_config_asks_again() {
+        let path = consent_file("address");
+        let home = path.parent().unwrap();
+        let args = |url: &str| parse_args(&s(&["--brain", url, "--text", "hi", "--seconds", "5"])).unwrap();
+        // LM Studio: no other test or shell is likely to set its address.
+        let mut local = anthropic_brain();
+        local["provider"] = "lmstudio:qwen3-vl".into();
+        let run = |answers: &[Option<&str>]| {
+            let (url, brain) = stub_brain(local.clone());
+            let (hooks, asked) = real_hooks(&path, answers);
+            let mut out = Vec::new();
+            let backends = fakes::backends(None).0;
+            let result = run_from_home("test", &args(&url), backends, hooks, Some(home.into()), |l| out.push(l));
+            (result, brain.join().unwrap().frames, asked.take(), out)
+        };
+
+        // Everything here, accepted once: no question on the next run.
+        let (result, _, asked, out) = run(&[Some("\n")]);
+        assert_eq!((result, asked.len()), (Ok(()), 1));
+        assert!(out.iter().any(|l| l.starts_with("hosted services: none")), "{out:?}");
+        let (result, _, asked, _) = run(&[]);
+        assert_eq!((result, asked.len()), (Ok(()), 0));
+
+        // The same model on another computer: named, and asked before a frame.
+        let dir = home.join(".config").join("beypilot");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("config.toml"),
+            "[base_urls]\nlmstudio = \"http://gpu-box.example.net:1234/v1\"\n",
+        )
+        .unwrap();
+        let (result, frames, asked, out) = run(&[Some("n\n")]);
+        assert_eq!(result, Err("no screen sent: you did not accept".into()));
+        assert_eq!(frames, 0);
+        let server = "the LM Studio server at gpu-box.example.net";
+        assert!(asked[0].contains(server), "{asked:?}");
+        assert!(
+            out.iter().any(|l| l.ends_with(&format!("{server} (planner)"))),
+            "{out:?}"
+        );
+        let _ = std::fs::remove_dir_all(home);
     }
 
     #[test]
