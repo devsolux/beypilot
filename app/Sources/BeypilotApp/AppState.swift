@@ -530,6 +530,9 @@ final class AppState: ObservableObject {
         didSet { defaults.set(settingsPane.rawValue, forKey: "settingsPane") }
     }
     var session: ClientSession?
+    /// Settings and onboarding show this one, so a download goes on, and its
+    /// state stays, when its page closes.
+    lazy var speechModels = SpeechModels()
     let waitingTalk = WaitingTalk()
     let mic: any MicrophoneStreaming
     var audioSeq: UInt32 = 0

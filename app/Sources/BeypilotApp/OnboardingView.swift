@@ -18,7 +18,7 @@ struct OnboardingView: View {
     @ObservedObject var state: AppState
     @StateObject var perms = PermissionsModel()
     @StateObject var mic = MicrophonePermission()
-    @StateObject var speech: SpeechModels
+    @ObservedObject var speech: SpeechModels
     @ViewState var flow: OnboardingFlow
     @ViewState var keyDraft = KeychainDraft()
     @ViewState var keyCheck: KeyCheckPhase = .idle
@@ -47,7 +47,7 @@ struct OnboardingView: View {
         self.state = state
         _flow = State(initialValue: flow)
         _guide = State(initialValue: guide)
-        _speech = StateObject(wrappedValue: SpeechModels(preview: speechPreview))
+        speech = speechPreview.map { SpeechModels(preview: $0) } ?? state.speechModels
         _keyCheck = State(initialValue: keyCheck)
         _manualOpen = State(initialValue: manualOpen)
         self.previewGrants = previewGrants

@@ -72,4 +72,12 @@ import Testing
         #expect(!picked)
         #expect(m.state("whisper:turbo") == .missing)
     }
+
+    /// Settings and onboarding show the app's one installer, so a download
+    /// outlives the page it was started on.
+    @Test func everyPageShowsTheSameInstaller() {
+        let state = onboardingState()
+        #expect(SpeechRecognitionSection(state: state).models === state.speechModels)
+        #expect(OnboardingView(state: state).speech === state.speechModels)
+    }
 }

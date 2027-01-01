@@ -116,7 +116,12 @@ final class SpeechModels: ObservableObject {
 /// Settings > Voice: who turns speech into text.
 struct SpeechRecognitionSection: View {
     @ObservedObject var state: AppState
-    @StateObject private var models = SpeechModels()
+    @ObservedObject var models: SpeechModels
+
+    init(state: AppState) {
+        self.state = state
+        models = state.speechModels
+    }
 
     var body: some View {
         Section(header: FormHeader(L("Speech recognition"))) {
