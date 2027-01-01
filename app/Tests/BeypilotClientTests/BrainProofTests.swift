@@ -160,4 +160,29 @@ import BeypilotTestSupport
         let note = BrainLaunch.foreignListenerNote(url: "ws://127.0.0.1:8765/v1/session")
         #expect(note.contains("port 8765") && note.contains("Start the brain automatically"))
     }
+
+    /// Esc twice while the brain has not answered yet stops input, not the timer.
+    @MainActor @Test func aSilentListenerIsClosedAlsoAfterAStop() async throws {
+        let (s, _) = session(owner: true)
+        var why: Message?
+        s.events.disconnected = { why = $0 }
+        s.createdTimeout = 0.05
+        s.opened()
+        s.userInput(.killAll)
+        try await Task.sleep(nanoseconds: 300_000_000)
+        #expect(why == ClientSession.noAnswer)
+    }
+
+    /// A URLSession keeps its delegate until it is invalidated. No socket opens.
+    @MainActor @Test func aClosedConnectionIsFreed() async throws {
+        weak var freed: BrainConnection?
+        do {
+            let c = BrainConnection(url: try #require(URL(string: "ws://127.0.0.1:9/v1/session")))
+            _ = c.session
+            c.close()
+            freed = c
+        }
+        for _ in 0..<400 where freed != nil { try await Task.sleep(nanoseconds: 5_000_000) }
+        #expect(freed == nil)
+    }
 }

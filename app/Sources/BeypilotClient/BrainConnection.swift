@@ -28,6 +28,8 @@ public final class BrainConnection: NSObject, URLSessionWebSocketDelegate {
     public func close() {
         task?.cancel(with: .normalClosure, reason: nil)
         isOpen = false
+        // A URLSession holds its delegate (this) until then; connect() is not called again.
+        session.finishTasksAndInvalidate()
     }
 
     /// Tests read outgoing events here (no socket needed).

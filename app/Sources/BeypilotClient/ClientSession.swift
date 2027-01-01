@@ -372,7 +372,7 @@ public final class ClientSession {
         // A listener that never answers session.created gets nothing either;
         // the session ends instead of waiting forever.
         DispatchQueue.main.asyncAfter(deadline: .now() + createdTimeout) { [weak self] in
-            guard let self, !self.brainVerified, !self.stopped else { return }
+            guard let self, !self.brainVerified, !self.closed else { return }  // `stopped` may be Esc twice
             self.events.log("no session.created in time; closing")
             self.events.disconnected(Self.noAnswer)
             self.close()
