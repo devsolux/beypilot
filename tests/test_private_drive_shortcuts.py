@@ -44,6 +44,18 @@ def test_ordinary_shortcuts_still_run(keys):
     assert not private_drive_shortcut(parse_line('type "cmd+shift+3"', width=100, height=100), "macos")
 
 
+def test_held_keys_count_toward_a_screenshot_chord():
+    assert private_drive_shortcut(press("3"), "macos", {"cmd", "shift"})
+    assert private_drive_shortcut(press("shift+4"), "macos", {"rightcmd"})
+    assert private_drive_shortcut(parse_line("hold 5", width=100, height=100), "macos", {"cmd", "shift", "control"})
+    # Held keys never excuse a shortcut the line names itself.
+    assert private_drive_shortcut(press("cmd+space"), "macos", {"shift"})
+    for keys, held in (("3", {"cmd"}), ("v", {"cmd"}), ("t", {"cmd", "shift"}), ("space", {"shift"})):
+        assert not private_drive_shortcut(press(keys), "macos", held), (keys, held)
+    for line in ("hold shift", "hold mouse", "release cmd", 'type "3"'):
+        assert not private_drive_shortcut(parse_line(line, width=100, height=100), "macos", {"cmd"}), line
+
+
 def test_a_screenshot_chord_is_refused_with_the_rest_of_its_turn(monkeypatch):
     as_brain_host(monkeypatch, "macos")
     scripts = [

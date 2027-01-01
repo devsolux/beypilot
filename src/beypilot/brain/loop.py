@@ -16,7 +16,7 @@ import time
 from contextlib import nullcontext
 from dataclasses import dataclass, field, replace
 from typing import TextIO, Protocol
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 
 from ..console import pad, truncate
 from ..act.events import HeldState, OSEvent
@@ -55,6 +55,7 @@ from ..safety.gate import (
     SafetyGate,
     Verdict,
     leaves_field_at,
+    typed_key,
 )
 from ..safety.acting import acting
 from ..safety.killswitch import KillSwitch
@@ -297,24 +298,39 @@ def chord_keys(keys: list[str]) -> set[str]:
     return out - {"fn", "globe"}
 
 
-def private_drive_shortcut(cmd: Command, platform: str | None = None) -> bool:
-    """True for a `press` Private Drive refuses: a system-wide shortcut, or
-    on macOS a screenshot chord."""
-    if global_shortcut(cmd, platform):
+def sent_chords(cmd: Command, held: Collection[str] = ()) -> list[set[str]]:
+    """The chords a line sends: the keys it presses or holds, alone and with
+    the modifiers held before it (`hold alt`, `press tab` is Alt+Tab), and
+    each character typed while a modifier is down. Holding a modifier sends
+    nothing yet."""
+    mods = chord_keys([*held]) & MODIFIER_KEYS
+    if cmd.verb == "press":
+        keys = chord_keys(cmd.args["keys"])
+    elif cmd.verb == "hold" and cmd.args["key"] != "mouse" and not cmd.args["modifier"]:
+        keys = chord_keys([cmd.args["key"]])
+    elif cmd.verb in ("type", "el_type") and mods & CHORD_MODIFIERS:
+        return [{typed_key(ch)} | mods for ch in cmd.args["text"]]
+    else:
+        return []
+    return [keys, keys | mods]
+
+
+def private_drive_shortcut(cmd: Command, platform: str | None = None, held: Collection[str] = ()) -> bool:
+    """True for a line Private Drive refuses: a system-wide shortcut, or on
+    macOS a screenshot chord. `held`: the keys held before it."""
+    if global_shortcut(cmd, platform, held):
         return True
-    if cmd.verb != "press" or resolve_platform(platform) != "macos":
+    if resolve_platform(platform) != "macos":
         return False
-    keys = chord_keys(cmd.args["keys"])
-    return keys in SCREENSHOT_COMBOS
+    return any(keys in SCREENSHOT_COMBOS for keys in sent_chords(cmd, held))
 
 
-def global_shortcut(cmd: Command, platform: str | None = None) -> bool:
-    """True for a `press` of a system-wide shortcut on this platform, such as
-    cmd+space on macOS or win or alt+tab on Windows."""
-    if cmd.verb != "press":
-        return False
-    keys = chord_keys(cmd.args["keys"])
-    return keys in GLOBAL_COMBOS[resolve_platform(platform)]
+def global_shortcut(cmd: Command, platform: str | None = None, held: Collection[str] = ()) -> bool:
+    """True for a line that sends a system-wide shortcut on this platform,
+    such as cmd+space on macOS or win or alt+tab on Windows. `held`: the keys
+    held before it."""
+    combos = GLOBAL_COMBOS[resolve_platform(platform)]
+    return any(keys in combos for keys in sent_chords(cmd, held))
 
 
 def same_app(opened: str, front: str) -> bool:
@@ -660,13 +676,13 @@ class Brain:
         if (
             self.cfg.background
             and not self._releasing
-            and (self._refused_turn or global_shortcut(cmd, self.cfg.platform))
+            and (self._refused_turn or global_shortcut(cmd, self.cfg.platform, self.gate.held_keys()))
         ):
             return True
         if (
             self.cfg.private_drive
             and not self._releasing
-            and (self._refused_turn or private_drive_shortcut(cmd, self.cfg.platform))
+            and (self._refused_turn or private_drive_shortcut(cmd, self.cfg.platform, self.gate.held_keys()))
         ):
             return True
         if not self.cfg.guide and not self._releasing and (self._refused_turn or self._type_too_long(cmd)):

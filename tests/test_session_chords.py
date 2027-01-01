@@ -56,6 +56,39 @@ def test_session_chords_are_macos_only():
         assert not global_shortcut(press(keys), "linux"), keys
 
 
+@pytest.mark.parametrize(
+    "platform, lines",
+    [
+        ("macos", ["hold ctrl", "hold cmd", "press q"]),
+        ("macos", ["hold rightcmd", "press space"]),
+        ("macos", ["hold cmd", "hold space"]),
+        ("macos", ["hold cmd", "hold a", "press space"]),  # another key down changes nothing
+        ("macos", ["hold cmd", 'type "a b"']),  # typed under a held Cmd, the space is Cmd+Space
+        ("windows", ["hold alt", "press tab"]),
+    ],
+    ids=lambda v: v if isinstance(v, str) else " / ".join(v),
+)
+@pytest.mark.parametrize("mode", ["private_drive", "background"])
+def test_a_system_chord_split_over_hold_lines_is_refused(monkeypatch, mode, platform, lines):
+    """`hold alt`, `press tab` is Alt+Tab, as `press alt+tab` is."""
+    as_brain_host(monkeypatch, platform)
+    *held, chord = lines
+    brain, provider, backend, _ = make(
+        ["\n".join([*lines, 'press x\nrelease all\ndone "ok"\n']), 'done "ok"\n'],
+        platform=platform,
+        app_client=True,
+        app_response_timeout_s=0.05,
+        early_done_threshold=None,
+        **{mode: True},
+    )
+    brain.cfg.dry_run = False
+    asyncio.run(brain.run("switch apps"))
+    down = [e.key for e in backend.posted if e.kind in ("key_down", "unicode")]
+    assert len(down) == len(held), down  # the held keys went down, nothing after them
+    assert brain.executor.held.keys == []
+    assert f"{chord} refused" in provider.calls[1]["messages"][1].content
+
+
 @pytest.mark.parametrize("mode", ["private_drive", "background"])
 def test_a_lock_chord_is_refused_with_the_rest_of_its_turn(monkeypatch, mode):
     as_brain_host(monkeypatch, "macos")
