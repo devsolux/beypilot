@@ -107,4 +107,26 @@ struct CompanionRecoveryTests {
         s.handle(try Envelope(type: EventType.error, ts: 0, data: JSONValue.from(ErrorEvent(code: "audio_empty", message: "No audio: hold the talk keys"))))
         #expect(state.answer == "The invoice total is 120 EUR." && !state.answerIsProblem)
     }
+
+    /// A new model, language or key restarts our brain: its socket closes,
+    /// but that is no lost connection, and Live stays on for the new one.
+    @Test(arguments: [false, true]) func restartingTheBrainOnPurposeIsNoLostConnection(newSignIn: Bool) async throws {
+        let (state, _, delays) = app()
+        var connects = 0
+        state.ensureBrain = { _, _ in connects += 1 }  // the new brain is still starting
+        state.brainIsRunning = { true }
+        let s = session(state)
+        state.status = .connected
+        state.live = true
+        state.consent = Disclosure.Consent(accepted: Set(state.recipients(includeLive: true)))
+
+        if newSignIn { state.restartBrainForNewSignIn() } else { state.brainSettingsChanged() }
+        s.events.disconnected("The network connection was lost.")  // the old brain went down
+
+        #expect(state.status == .connecting && state.live)
+        #expect(state.reconnectAttempt == 0 && delays().isEmpty)
+        #expect(state.overlay.model.state != .error && !state.answerIsProblem)
+        for _ in 0..<400 where connects == 0 { try await Task.sleep(nanoseconds: 5_000_000) }
+        #expect(connects == 1)
+    }
 }

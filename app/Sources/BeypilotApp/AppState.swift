@@ -516,12 +516,7 @@ final class AppState: ObservableObject {
     /// Where `codex` is and what it runs with; nil when it is not installed. Replaced in tests.
     lazy var findCodex: () -> CodexLaunch? = { AppState.codexLaunch() }
     /// Restart our brain so its Codex app-server reads a new sign-in; replaced in tests.
-    lazy var restartBrainForNewSignIn: () -> Void = { [unowned self] in
-        DispatchQueue.global().async { [self] in
-            brain.stop()
-            DispatchQueue.main.async { self.connect() }  // connect() still waits for the disclosure
-        }
-    }
+    lazy var restartBrainForNewSignIn: () -> Void = { [unowned self] in self.restartBrain() }
     /// Writes what the app found for `beypilot-client doctor`; replaced in tests so no file is written.
     var recordReadiness: (InputReadiness.Status) -> Void = { InputReadiness.write($0) }
     /// `--self-test` sessions: no screen capture (plain gray frames instead),
@@ -947,10 +942,20 @@ final class AppState: ObservableObject {
         case .reconnect:
             connect()  // re-apply the effective mode (Demo = dry run)
         case .restart:
-            DispatchQueue.global().async { [self] in
-                brain.stop()
-                DispatchQueue.main.async { self.connect() }
-            }
+            restartBrain()
+        }
+    }
+
+    /// Our session ends first, as in `connect()`: otherwise its socket closing
+    /// with the old brain counts as a lost connection, which turns Live off.
+    private func restartBrain() {
+        connectionAttempt = UUID()  // a start still under way is stale
+        session?.close()
+        session = nil
+        status = .connecting
+        DispatchQueue.global().async { [self] in
+            brain.stop()
+            DispatchQueue.main.async { self.connect() }  // connect() still waits for the disclosure
         }
     }
 
