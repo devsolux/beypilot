@@ -240,7 +240,7 @@ endif
 PYTEST_ARGS := -p no:cacheprovider --basetemp .scratch/pytest-tmp
 # mypy's findings from before it became a check. The number may only go down:
 # lower it with each fix (make ci-types says when). Next review: 2027-03-24.
-MYPY_MAX := 140
+MYPY_MAX := 139
 # These scans only use the standard library. Prefer an existing project
 # interpreter, else any Python 3.13+ on the PATH.
 GATE_PY = $(firstword $(wildcard $(PY)) $(wildcard $(TPY)/python) python3)
