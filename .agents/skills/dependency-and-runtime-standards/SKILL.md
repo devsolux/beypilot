@@ -68,7 +68,7 @@ workaround for it. Ruff's `UP` rules keep Python syntax at the floor.
    upgrade: `str::trim_prefix`, `bool::toggle`, `Vec::from_fn`,
    `slice::as_chunks`, `Vec::pop_if`, `is_multiple_of`, let chains.
 4. **Hold back only with a written reason.** Put it next to the pin: what
-   breaks, and what moving would take. Current holds: `zbus` 5.19.0 in
+   breaks, and what moving would take. Current holds: `zbus` 5.19.3 in
    `clients/linux/Cargo.toml`, because zbus 6 removed the blocking API that the
    portal session and the Wayland stop shortcut use.
 5. **A new dependency** needs a reason, an acceptable license (cargo-deny) and

@@ -35,7 +35,7 @@ x11rb = { version = "=0.14.0", default-features = false, features = ["composite"
 # portal session, the input calls and the Wayland stop shortcut (a safety
 # control) share connections across threads here, so moving to 6 is a redesign
 # of this layer that needs a test on a Wayland desktop, not a version bump.
-zbus = { version = "=5.19.0", default-features = false, features = ["blocking-api", "async-io"] }
+zbus = { version = "=5.19.3", default-features = false, features = ["blocking-api", "async-io"] }
 pipewire = { version = "=0.10.1", optional = true }
 serde.workspace = true
 
