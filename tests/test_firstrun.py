@@ -375,6 +375,26 @@ def test_serve_explains_a_busy_port_on_any_platform(monkeypatch, capsys):
     assert "port 8799 is already in use" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize(
+    ("raised", "said"),
+    [
+        (PermissionError("~/.beypilot must be private (0700)"), "error: ~/.beypilot must be private (0700)\n"),
+        (PermissionError(13, "Permission denied"), "error: cannot listen on 127.0.0.1:8799: Permission denied\n"),
+    ],
+)
+def test_serve_names_a_permission_problem_not_a_busy_port(monkeypatch, capsys, raised, said):
+    """The folder's error has no errno, and None matched the WSAEADDRINUSE that
+    only Windows has: the brain said the free port was in use."""
+    import beypilot.server as server
+
+    async def refused(*args, **kwargs):
+        raise raised
+
+    monkeypatch.setattr(server, "serve", refused)
+    assert main(["serve", "--port", "8799", "--provider", "fake:demo"]) == 2
+    assert capsys.readouterr().err == said
+
+
 def test_cli_refuses_live_with_scripted_model(capsys):
     assert main(["run", "--live", "--yes-live", "--provider", "fake:demo", "--text", "hi", "--no-tap"]) == 2
     assert "dry-run only" in capsys.readouterr().out
