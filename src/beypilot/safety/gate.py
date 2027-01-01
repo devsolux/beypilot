@@ -59,7 +59,7 @@ import math
 import re
 import time
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from collections.abc import Awaitable, Callable, Iterable, Sequence
 
 from ..commands import (
@@ -1807,10 +1807,18 @@ def _tab_then_press(text: str) -> bool:
 # the session's tasks and direct commands, clicks and focus changes (the gate
 # cannot see what a click did to it); any Return ends it, also one in another
 # field. A lone Delete drops its last character. Not seen: other erase and
-# reorder keys, shell continuation lines, history recall, pasted text
-# (docs/safety.md). A line longer than the cap keeps its tail and its Return
+# reorder keys, characters typed with Option, shell continuation lines, history
+# recall, pasted text. A line longer than the cap keeps its tail and its Return
 # asks.
 TYPED_LINE_CAP = 4000
+# The newest pieces kept (TypedLine.pieces), TYPED_LINE_CAP characters in all:
+# every one is another reading of the line, and Return waits for the checks.
+TYPED_PIECES_CAP = 16
+# Lines that may put keyboard focus in another field, besides keys.
+FOCUS_VERBS = {"click", "double", "drag", "open", "el_press", "el_focus", "el_type"}
+# What Shift makes of a key on a US keyboard. On another layout the sign may
+# differ; the line is also checked without the pressed characters.
+SHIFTED = str.maketrans("`1234567890-=[]\\;',./", '~!@#$%^&*()_+{}|:"<>?')
 TYPED_LINE_NOTE = " (the whole typed line)"
 # Control+M is a carriage return and Control+J a line feed in a terminal: both
 # run the line like Return.
@@ -1821,10 +1829,16 @@ RETURN_CHORD_REASON = "Control+M and Control+J press Return, which may run or se
 @dataclass
 class TypedLine:
     """Text typed since the last Return. Shared by reference: the server's
-    gates all hold their session's one, like its held keys."""
+    gates all hold their session's one, like its held keys.
+
+    `text` is what the `type` lines typed, as one line. `pieces` also has the
+    characters sent with `press` and `hold`, and is cut where a line may have
+    moved focus: an "x" left in one field hid the command typed in the next
+    ("xsudo ls"), and `press d` was missing from "su", "o ls"."""
 
     text: str = ""
     overflow: bool = False
+    pieces: list[str] = field(default_factory=lambda: [""])
 
 
 def line_after(text: str) -> str | None:
@@ -2116,6 +2130,38 @@ class SafetyGate:
             return True
         keys |= self.held_keys() & {"control"}
         return any(c <= keys for c in RETURN_CHORDS)
+
+    def typed_text(self, cmd: Command) -> str:
+        """The characters the line types, Return as a line break: `type` text,
+        and the letters, digits and signs `press` and `hold` send."""
+        if cmd.verb in TEXT_VERBS and not self.chords():
+            return cmd.args["text"]
+        end = "\n" if self.enters_line(cmd) else ""
+        keys = cmd.args["keys"] if cmd.verb == "press" else [cmd.args["key"]] if cmd.verb == "hold" else []
+        down = {_unside(k) for k in keys} | self.held_keys()
+        if down & (CHORD_MODIFIERS | {"fn"}) or (cmd.verb == "hold" and keys[0] in self.held):
+            return end  # a shortcut, or a key that is down already
+        typed = "".join(" " if k == "space" else k for k in keys if k == "space" or len(k) == 1)
+        return (typed.upper().translate(SHIFTED) if "shift" in down else typed) + end
+
+    def pieces_with(self, cmd: Command) -> list[str]:
+        """`line.pieces` after the line, not stored. The last piece is the one
+        typing goes to."""
+        pieces, typed = list(self.line.pieces), self.typed_text(cmd)
+        keys = cmd.args["keys"] if cmd.verb == "press" else [cmd.args["key"]] if cmd.verb == "hold" else []
+        if keys == ["delete"]:
+            pieces[-1] = pieces[-1][:-1]
+        elif cmd.verb in FOCUS_VERBS or (not typed and not {_unside(k) for k in keys} <= MODIFIER_KEYS):
+            pieces.append("")
+        while (i := leaves_field_at(typed)) >= 0:  # a typed Tab moves focus too
+            pieces[-1] += typed[: i + 1]
+            pieces.append("")
+            typed = typed[i + 1 :]
+        pieces[-1] = (pieces[-1] + typed)[-TYPED_LINE_CAP:]
+        pieces = [*filter(None, pieces[:-1]), pieces[-1]][-TYPED_PIECES_CAP:]
+        while sum(map(len, pieces)) > TYPED_LINE_CAP:
+            del pieces[0]
+        return pieces
 
     def keys_down(self, cmd: Command, held: Iterable[str] = ()) -> set[str]:
         """The keys a press or key hold puts down together, with the keys
@@ -2462,13 +2508,17 @@ class SafetyGate:
         the last one (with this line's own text, if it types the Return).
         Control+M and Control+J ask when a line is waiting, as Return does in
         a field that may send: `assess` sees them as shortcuts, not as Return.
-        Reads `typed_line` only, so calling it twice is the same."""
-        if not self.enters_line(cmd) or not (self.typed_line or self.typed_overflow):
+        Reads the record only, so calling it twice is the same."""
+        if not self.enters_line(cmd) or not (self.typed_line or self.typed_overflow or any(self.line.pieces)):
             return None
         typed = cmd.verb in TEXT_VERBS and not self.chords()
         line = self.typed_line + (cmd.args["text"] if typed else "")
-        v = self.text_rules(line)
-        if v is not None:
+        # The command may have begun in any piece: read the line from each.
+        pieces = self.pieces_with(cmd)
+        starts = ("".join(pieces[i:]).removesuffix("\n") for i in range(len(pieces)))
+        found = [v for text in dict.fromkeys([line, *starts]) if (v := self.text_rules(text)) is not None]
+        if found:
+            v = next((v for v in found if v.action == "deny"), found[0])
             return Verdict(v.action, v.reason + TYPED_LINE_NOTE)
         if self.typed_overflow:
             return Verdict("confirm", f"the typed line is over {TYPED_LINE_CAP} characters, too long to check")
@@ -2477,7 +2527,10 @@ class SafetyGate:
         return None
 
     def track_line(self, cmd: Command) -> None:
-        """Update `typed_line` after a line that runs (command order)."""
+        """Update the typed line after a line that runs (command order)."""
+        pieces = self.pieces_with(cmd)
+        rest = line_after("".join(pieces))
+        self.line.pieces = pieces if rest is None else [rest]
         if cmd.verb in TEXT_VERBS and not self.chords():
             line = self.typed_line + cmd.args["text"]
             rest = line_after(line)
@@ -2533,6 +2586,8 @@ class SafetyGate:
             else:
                 v.action, v.reason = "deny", v.reason + " (not confirmed)"
         if v.action != "deny":
+            # Before the held keys: a `hold` types only when its key was up.
+            self.track_line(cmd)
             if cmd.verb == "hold":
                 self.held.add(cmd.args["key"])
             elif cmd.verb == "release":
@@ -2540,7 +2595,6 @@ class SafetyGate:
                     self.held.clear()
                 else:
                     self.held.discard(cmd.args["key"])
-            self.track_line(cmd)
         return v
 
 

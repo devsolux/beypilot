@@ -56,6 +56,28 @@ def test_the_return_after_a_typed_script_address_asks(monkeypatch):
     assert v is not None and v.action == "confirm" and "script address" in v.reason, v
 
 
+@pytest.mark.parametrize(
+    "parts",
+    [
+        ['type "x"', "click 10 10", 'type "java"', 'type "script:alert(1)"'],  # x went into another field
+        ['type "j"', "press a", 'type "vascript:alert(1)"'],
+    ],
+)
+def test_the_return_asks_past_another_field_and_a_pressed_letter(monkeypatch, parts):
+    as_brain_host(monkeypatch, "macos")
+    gate = SafetyGate(FakeDecider({"risk": 0}), platform="macos")
+    bar = {"role": "AXTextField", "title": "Address and search bar"}
+
+    async def go():
+        for line in [*parts, "press return"]:
+            cmd = parse_line(line)
+            v = await gate.finalize(cmd, await gate.assess(cmd, targets=[bar]))
+        return v
+
+    v = asyncio.run(go())
+    assert v.action == "confirm" and "script address" in v.reason, v
+
+
 @pytest.mark.parametrize("text", ["see javascript:void(0) in the docs", "https://example.com/?q=javascript:x", "Java"])
 def test_other_text_is_left_alone(text):
     assert not starts_script_url(text)
