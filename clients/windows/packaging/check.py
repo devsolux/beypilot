@@ -258,8 +258,8 @@ def main(argv: list[str]) -> int:
         print(__doc__.split("\n\n")[1], file=sys.stderr)
         return 2
     if argv[1] == "launcher":
-        with tempfile.TemporaryDirectory() as folder:
-            launcher(Path(folder))
+        with tempfile.TemporaryDirectory() as work:
+            launcher(Path(work))
         print("launcher: PASS")
         return 0
     installer, version = Path(argv[2]).resolve(), argv[3]

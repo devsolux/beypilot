@@ -450,6 +450,15 @@ def test_the_launcher_stops_when_the_client_fails_and_never_says_ready(tmp_path)
     check.launcher(tmp_path)
 
 
+def test_the_installer_check_never_touches_an_installed_copy(tmp_path, monkeypatch):
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setattr(check, "install", lambda *_: pytest.fail("it started the installer"))
+    (tmp_path / "Programs/Beypilot").mkdir(parents=True)
+    with pytest.raises(SystemExit, match="already installed"):
+        check.main(["check.py", "installer", "Beypilot-1.0.0-windows-x64.exe", "1.0.0"])
+
+
 def test_the_installer_check_refuses_other_systems_and_wrong_arguments():
     for args in ([], ["installer"], ["installer", "x.exe"], ["launcher", "x", "1.0.0"], ["other"]):
         done = subprocess.run([sys.executable, "-I", PKG / "check.py", *args], capture_output=True, text=True)
