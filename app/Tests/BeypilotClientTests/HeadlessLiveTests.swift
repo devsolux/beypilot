@@ -61,3 +61,48 @@ import Testing
         #expect(s.overlay?.model.state == .idle)
     }
 }
+
+/// Live with a confirmation on the pill. No socket, no microphone.
+@MainActor @Suite struct LiveConfirmationTests {
+    func asked() throws -> (ClientSession, BuddyModel) {
+        var cfg = SessionConfig()
+        cfg.mode = .dryRun
+        cfg.captureEnabled = false
+        cfg.inputTap = false
+        let s = ClientSession(config: cfg, overlay: OverlayController())
+        s.handle(Envelope(type: EventType.confirmRequest, ts: 0,
+                          data: ["confirm_id": "k1", "cmd_id": "c1", "summary": "click 900 500", "countdown_s": 10]))
+        let m = try #require(s.overlay?.model)
+        #expect(m.confirm != nil)
+        return (s, m)
+    }
+
+    /// The user's own voice ("yes", a cough) is no answer.
+    @Test func talkingDoesNotAnswerAConfirmation() throws {
+        let (s, m) = try asked()
+        var answers: [Bool] = []
+        m.onConfirm = { answers.append($1) }
+        s.handle(Envelope(type: EventType.liveActivity, ts: 0, data: ["who": "user", "active": true]))
+        #expect(m.confirm != nil && m.state == .waiting && answers.isEmpty)
+        s.handle(Envelope(type: EventType.liveState, ts: 0, data: ["on": true, "provider": "openai-realtime:x"]))
+        #expect(m.confirm != nil && m.state == .waiting && answers.isEmpty)
+        // Live ended: whoever asked is gone, so the question goes too.
+        s.handle(Envelope(type: EventType.liveState, ts: 0, data: ["on": false]))
+        #expect(m.confirm == nil && answers == [false])
+        s.handle(Envelope(type: EventType.liveActivity, ts: 0, data: ["who": "user", "active": true]))
+        #expect(m.state == .listening)
+    }
+
+    @Test func anApprovedConfirmationSaysHowLongItWaited() async throws {
+        let (s, _) = try asked()
+        var waited: [(String, Double)] = []
+        s.events.confirmWaited = { waited.append(($0, $1)) }
+        try await Task.sleep(nanoseconds: 30_000_000)
+        s.confirmAnswered("k1", approved: true)
+        #expect(waited.count == 1 && waited.first?.0 == "c1" && (waited.first?.1 ?? 0) >= 30)
+        // Declined: the line never runs, so no step has waited.
+        let (no, _) = try asked()
+        no.events.confirmWaited = { _, _ in Issue.record("declined") }
+        no.confirmAnswered("k1", approved: false)
+    }
+}

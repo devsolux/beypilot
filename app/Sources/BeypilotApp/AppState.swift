@@ -552,7 +552,8 @@ final class AppState: ObservableObject {
     private var audioGeneration = 0
     private var audioWarningShowing = false
     static let noAudioWarning = Message("No microphone audio")
-    var confirmStarted: [String: Date] = [:]
+    /// How long the user took to approve a command (ms), until its step is recorded.
+    var confirmWaits: [String: Double] = [:]
     /// The brain session task and command ids belong to (set on connect).
     var brainSession: String?
 
@@ -1076,6 +1077,7 @@ final class AppState: ObservableObject {
                 return
             }
             self.rememberedTaskIDs.removeAll()
+            self.confirmWaits.removeAll()  // command ids restart too
             // Esc twice while it opened: what waited for the session is over, as with Stop.
             if s.stopped {
                 self.pendingText.removeAll()
@@ -1126,6 +1128,7 @@ final class AppState: ObservableObject {
         // mic is open; the stall stop (`checkMicrophoneAudio`) closes it too.
         s.microphoneOpen = { [weak self] in self.map { $0.listening || $0.live } ?? false }
         s.events.task = { [weak self] t in self?.taskUpdated(t) }
+        s.events.confirmWaited = { [weak self] cmd, ms in self?.confirmWaits[cmd] = ms }
         s.events.commandDone = { [weak self] c, out in
             if c.line.hasPrefix("type ") { self?.insertFinished(ok: out.ok, dryRun: c.mode == InputMode.dryRun.rawValue) }
             self?.commandDone(c, out)
@@ -1642,7 +1645,7 @@ final class AppState: ObservableObject {
 
     func commandDone(_ c: WireCommand, _ out: ExecOutcome) {
         var s = Step(id: c.cmd_id, line: c.line, text: Step.words(for: c.line).english, status: out.ok ? .done : .failed, ok: out.ok, via: out.via)
-        if let w = confirmStarted.removeValue(forKey: c.cmd_id) { s.waitedMs = Date().timeIntervalSince(w) * 1000 }
+        s.waitedMs = confirmWaits.removeValue(forKey: c.cmd_id)
         TaskBook.record(s, session: brainSession, in: &tasks)
     }
 

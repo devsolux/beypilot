@@ -451,3 +451,18 @@ private func openSession(_ state: AppState, whileOpening: (ClientSession) -> Voi
     #expect(state.overlay.model.state == .error)
     #expect(state.answerIsProblem && state.answer?.contains("The brain could not start.") == true)
 }
+
+// MARK: - The time a step waited for the user
+
+@MainActor @Test func aStepKeepsHowLongItWaitedForTheUser() {
+    let state = watchState(FakeMic())
+    let (s, _) = openSession(state)
+    state.tasks = [TaskRecord(id: "1", run: "s2/1", title: "send it", state: "active", started: Date(), mode: "drive")]
+    func run(_ id: String) {
+        s.events.commandDone(WireCommand(cmdID: id, line: "click 9 9", mode: "drive"), ExecOutcome(ok: true, via: "hid-events"))
+    }
+    s.events.confirmWaited("c1", 1200)
+    run("c1")
+    run("c2")
+    #expect(state.tasks[0].steps.map(\.waitedMs) == [1200, nil])
+}

@@ -106,6 +106,8 @@ public struct SessionEvents {
     public var say: (String) -> Void = { _ in }
     public var error: (ErrorEvent) -> Void = { _ in }
     public var commandDone: (WireCommand, ExecOutcome) -> Void = { _, _ in }
+    /// The user approved a confirmation after this long: (cmd_id, milliseconds).
+    public var confirmWaited: (String, Double) -> Void = { _, _ in }
     public var safety: (SafetyEvent, Bool) -> Void = { _, _ in }  // (event, finished)
     public var frame: (CapturedFrame) -> Void = { _ in }
     public var liveState: (LiveState) -> Void = { _ in }
@@ -319,9 +321,7 @@ public final class ClientSession {
         connection.connect()
         overlay?.model.onStop = { [weak self] in self?.userStop() }
         overlay?.model.onLog = { [weak self] line in self?.events.log(line) }
-        overlay?.model.onConfirm = { [weak self] id, ok in
-            self?.send(EventType.confirmReply, ConfirmReply(confirmID: id, approved: ok))
-        }
+        overlay?.model.onConfirm = { [weak self] id, ok in self?.confirmAnswered(id, approved: ok) }
         overlay?.drawing.store.onEvent = { [weak self] e in
             guard let self, !self.stopped else { return }
             self.send(EventType.drawEvent, e)
@@ -1026,7 +1026,10 @@ public final class ClientSession {
             if let l = try? env.payload(LiveState.self) {
                 live = l.on ? l : nil
                 if !l.on { voice.flush() }
-                overlay?.model.set(state: l.on && config.sendsMicrophone ? .listening : .idle)
+                // Leaving Waiting answers a confirmation no: only the end of Live does.
+                if !l.on || overlay?.model.confirm == nil {
+                    overlay?.model.set(state: l.on && config.sendsMicrophone ? .listening : .idle)
+                }
                 if let e = l.error { overlay?.model.showError(Message(english: e)) }
                 events.liveState(l)
             }
@@ -1038,7 +1041,8 @@ public final class ClientSession {
         case EventType.liveActivity:
             if let a = try? env.payload(LiveActivity.self) {
                 if a.interrupted == true { voice.flush() }
-                if a.who == "user", a.active, !busy { overlay?.model.set(state: .listening) }
+                // Talking is no answer to a confirmation (leaving Waiting would be a no).
+                if a.who == "user", a.active, !busy, overlay?.model.confirm == nil { overlay?.model.set(state: .listening) }
                 events.liveActivity(a)
             }
         case EventType.clockReport:
@@ -1093,6 +1097,7 @@ public final class ClientSession {
 
     func confirm(_ r: ConfirmRequest) {
         if let o = overlay {
+            asked = (r.confirm_id, r.cmd_id, clock.now())
             o.model.requestConfirm(id: r.confirm_id, summary: r.summary,
                                    countdown: Self.confirmWait(requested: r.countdown_s, limit: confirmCountdown))
         } else {
@@ -1101,6 +1106,17 @@ public final class ClientSession {
             send(EventType.confirmReply, ConfirmReply(confirmID: r.confirm_id, approved: ok))
         }
     }
+
+    /// The pill was answered (or timed out): tell the brain.
+    func confirmAnswered(_ id: String, approved: Bool) {
+        send(EventType.confirmReply, ConfirmReply(confirmID: id, approved: approved))
+        guard let a = asked, a.confirm == id else { return }
+        asked = nil
+        if approved, let cmd = a.cmd { events.confirmWaited(cmd, (clock.now() - a.at) * 1000) }
+    }
+
+    /// The confirmation on the pill and when it came up (session clock).
+    private var asked: (confirm: String, cmd: String?, at: Double)?
 
     func ink(_ i: InkDraw) {
         guard let o = overlay, let m = latest else { return }
