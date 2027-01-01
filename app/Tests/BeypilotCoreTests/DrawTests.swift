@@ -40,6 +40,12 @@ import Testing
         #expect(CommandParser.parse("box #7")?.command?.element == 7)
     }
 
+    /// As in `draw.py`, where `"=".partition("=")` gives an empty key.
+    @Test func anOptionWithoutANameIsRefused() {
+        #expect(rejected("box 1 1 5 5 =") == "unknown box option '='")
+        #expect(rejected("box 1 1 5 5 =red") == "unknown box option '=red'")
+    }
+
     /// Mirrors test_draw.py: links become plain text, no secret asks, no system marks.
     @Test func linksBecomePlainText() {
         #expect(spec("answer \"Open [the docs](https://evil.example/x) or <https://evil.example/y> now\"")?.text

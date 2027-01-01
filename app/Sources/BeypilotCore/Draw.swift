@@ -191,7 +191,8 @@ public enum DrawParser {
     static func options(_ spec: inout DrawSpec, _ opts: ArraySlice<String>) throws {
         let verb = spec.shape.rawValue
         for o in opts {
-            let parts = o.split(separator: "=", maxSplits: 1).map(String.init)
+            // Empty parts stay: a bare "=" has an empty key, not none.
+            let parts = o.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
             let key = parts[0].lowercased(), eq = o.contains("="), value = parts.count > 1 ? parts[1] : ""
             if o.hasPrefix("@") || (key == "id" && eq) {
                 let name = o.hasPrefix("@") ? String(o.dropFirst()) : value
