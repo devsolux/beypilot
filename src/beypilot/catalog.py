@@ -207,7 +207,10 @@ def _replace_cache(src: str, path: Path) -> None:
 
 
 def _write_cache(path: Path, fetched_at: float, models: list[Model]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
+    # The data folder first, on its own: it also holds the control socket and the
+    # task list, and mkdir gives the mode to the last folder only.
+    path.parent.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path.parent.mkdir(mode=0o700, exist_ok=True)
     rows = [{k: v for k, v in asdict(m).items() if k != "tested"} for m in models]
     # Concurrent refreshes need separate files. Close before replacing on Windows.
     tmp = tempfile.NamedTemporaryFile("w", dir=path.parent, encoding="utf-8", delete=False)

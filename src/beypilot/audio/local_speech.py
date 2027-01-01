@@ -256,6 +256,10 @@ def install(
     model = MODELS[spec]
     folder = model_dir(spec)
     try:
+        if not os.environ.get("BEYPILOT_MODELS_DIR"):
+            # Beypilot's own folder, which on Linux and Windows also holds the
+            # control endpoint and the task list: private before a model goes in.
+            models_root().parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         folder.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
         raise LocalSpeechError(f"Cannot create the speech model folder: {exc.strerror or exc}") from exc
