@@ -483,10 +483,8 @@ jobs:
         run: |
           sum="$(sha256sum "dist/Beypilot-$VERSION-macos-aarch64.dmg" | cut -d' ' -f1)"
           python3 scripts/ci/fill_cask.py packaging/homebrew/beypilot.rb "$VERSION" "$sum" "dist/Beypilot-$VERSION-homebrew-cask.rb"
-      - name: Bill of materials from the dependency graph
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh api "repos/$GITHUB_REPOSITORY/dependency-graph/sbom" --jq .sbom > "dist/Beypilot-$VERSION-sbom.spdx.json"
+      - name: Bill of materials from the lock files
+        run: python3 scripts/release/sbom.py "$VERSION" "dist/Beypilot-$VERSION-sbom.spdx.json"
       - name: Exactly the files of a release, and their checksums
         run: |
           python3 scripts/release/files.py sums dist "$VERSION"

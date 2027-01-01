@@ -209,7 +209,7 @@ A fork where Sigstore refuses to sign may set the repository secrets
 | Targets | `macos-aarch64`, `windows-x64`, `windows-arm64`, `linux-x86_64`, `linux-aarch64` |
 | Missing target | `macos-x86_64`: cryptography (49 and later) and ONNX Runtime (1.32.0) have no wheels for Intel Macs |
 | Release files | the list is `scripts/release/files.py`: `.app.tar.gz` (SoluxHub) and `.dmg` for the Mac, `.exe` for Windows, `.AppImage` for Linux, `SHA256SUMS`, and a Sigstore bundle for each |
-| Additional files | `Beypilot-<version>-sbom.spdx.json` (bill of materials), `Beypilot-<version>-homebrew-cask.rb` |
+| Additional files | `Beypilot-<version>-sbom.spdx.json` (bill of materials: what the lock files pin, and the bundled Python), `Beypilot-<version>-homebrew-cask.rb` |
 | Signing secrets | the GitHub environment `release` |
 | Registries and servers | none. The website is GitHub Pages from `main`, folder `docs/`, which GitHub publishes on every push without a workflow |
 | Updates | SoluxHub on every system, through DevSolux Studio, or a new download by hand. Beypilot has no update logic |
