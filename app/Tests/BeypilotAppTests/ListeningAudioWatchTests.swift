@@ -452,6 +452,19 @@ private func openSession(_ state: AppState, whileOpening: (ClientSession) -> Voi
     #expect(state.answerIsProblem && state.answer?.contains("The brain could not start.") == true)
 }
 
+// MARK: - Live with no brain to talk to
+
+@MainActor @Test func liveThatCouldNotStartDoesNotShowListening() {
+    let mic = FakeMic()
+    let state = watchState(mic)
+    state.session = nil
+    state.status = .off
+    state.brainURL = "http://no-brain-address"
+    state.setLive(true)
+    #expect(!state.live && mic.stops == 1)
+    #expect(state.overlay.model.state == .error)
+}
+
 // MARK: - The time a step waited for the user
 
 @MainActor @Test func aStepKeepsHowLongItWaitedForTheUser() {

@@ -1453,7 +1453,8 @@ final class AppState: ObservableObject {
         live = true
         liveDetail = Message("Starting")
         if let session, status == .connected { session.startLive(provider: LiveProviders.forApp(liveProvider)) } else if status != .connecting { connect() }
-        overlay.model.set(state: .listening)
+        // connect() may have failed already: Live is off and the pill says why.
+        if live { overlay.model.set(state: .listening) }
     }
 
     func endLive(notify: Bool) {
