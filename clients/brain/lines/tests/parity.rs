@@ -132,6 +132,19 @@ fn every_line_parses_like_python() {
     assert!(lines.len() > 5_000);
 }
 
+/// The last quote is escaped, so the closing one is missing: as in
+/// `tests/test_elements.py`.
+#[test]
+fn text_cut_off_after_an_escaped_quote_is_refused() {
+    let e = elements(&json!({"table": "t1", "items": {"1": {"role": "AXTextField", "title": "To"}}}));
+    let parse = |line: &str| project(parse_line(line, None, None, 0, Some(&e), false), Some(&e));
+    for line in [r#"type #1 "say \""#, r#"type #1 "\""#, r"type #1: 'it\'"] {
+        assert_eq!(parse(line)["reason"], "unterminated quoted string", "{line}");
+        let whole = parse(&format!("{line}{}", &line[line.len() - 1..]));
+        assert_eq!(whole["verb"], "el_type", "{line}");
+    }
+}
+
 #[test]
 fn every_streamed_session_parses_like_python() {
     let f = fixture();

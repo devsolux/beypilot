@@ -388,6 +388,9 @@ fn element_line(
         if !quoted(tail) {
             return bad("type #N needs quoted text: type #N \"text\"".into());
         }
+        if unterminated_quote(tail) {
+            return bad("unterminated quoted string".into());
+        }
         let t = unquote(tail);
         if t.is_empty() {
             return bad("type needs text".into());

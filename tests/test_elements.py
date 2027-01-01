@@ -102,6 +102,15 @@ def test_element_lines_are_rejected_without_a_usable_table():
     assert parse_line('type "#1 hello"', elements=t).args["text"] == "#1 hello"
 
 
+@pytest.mark.parametrize("line", [r'type #1 "say \"', r'type #1 "\"', r"type #1: 'it\'"])
+def test_text_cut_off_after_an_escaped_quote_is_refused(line):
+    """The last quote belongs to the text, so the closing one is missing."""
+    p = parse_line(line, elements=table(FIELD))
+    assert isinstance(p, Rejected) and p.reason == "unterminated quoted string"
+    whole = parse_line(line + line[-1], elements=table(FIELD))
+    assert whole.verb == "el_type" and whole.args["text"].endswith(line[-1])
+
+
 def test_line_parser_threads_the_table_in_grid_space():
     t = table(FIELD, SEARCH)
     p = LineParser(width=W, height=H, space="norm1000", elements=t)
