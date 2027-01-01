@@ -145,6 +145,15 @@ def _is_loopback(host: str | None) -> bool:
     return ip.is_loopback
 
 
+def is_cloud_model(model: str) -> bool:
+    """An Ollama model that runs on ollama.com: the tag is `cloud` or ends in
+    `-cloud` ("qwen3-vl:235b-cloud"), as in Ollama's own parseSourceSuffix. The
+    server on this computer forwards the request, screenshots included."""
+    _, sep, tag = model.strip().lower().rpartition(":")
+    # A "/" means the colon was a registry's port: host:5000/x-cloud has no tag.
+    return bool(sep) and (tag.strip() == "cloud" or ("/" not in tag and tag.endswith("-cloud")))
+
+
 def ws_proxy(url: str) -> bool | None:
     """`proxy=` for websockets' connect: None (direct) for a loopback host, so
     a local server never sends its key and frames through a proxy (as the

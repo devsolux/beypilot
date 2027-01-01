@@ -557,6 +557,13 @@ extension Catalog {
             fr: "Ollama sur ce Mac. Sans clé, sans cloud. Installez Ollama, puis exécutez {command} une fois dans Terminal. Beypilot ne le télécharge jamais pour vous.",
             ar: "برنامج Ollama على جهاز Mac هذا. بلا مفتاح ولا سحابة. ثبّت Ollama ثم شغّل {command} مرة واحدة في Terminal. لا ينزّله Beypilot نيابةً عنك أبدًا."),
         Entry(
+            "This model runs in Ollama's cloud (ollama.com), not on this Mac. Install Ollama, then run {signin} and {command} once in Terminal.",
+            de: "Dieses Modell läuft in der Cloud von Ollama (ollama.com), nicht auf diesem Mac. Installiere Ollama und führe dann einmal {signin} und {command} im Terminal aus.",
+            tr: "Bu model bu Mac'te değil, Ollama'nın bulutunda (ollama.com) çalışır. Ollama'yı kur, sonra Terminal'de bir kez {signin} ve {command} komutlarını çalıştır.",
+            es: "Este modelo se ejecuta en la nube de Ollama (ollama.com), no en este Mac. Instala Ollama y ejecuta {signin} y {command} una vez en Terminal.",
+            fr: "Ce modèle s’exécute dans le cloud d’Ollama (ollama.com), pas sur ce Mac. Installez Ollama, puis exécutez {signin} et {command} une fois dans Terminal.",
+            ar: "يعمل هذا النموذج في سحابة Ollama (ollama.com) وليس على جهاز Mac هذا. ثبّت Ollama ثم شغّل {signin} و{command} مرة واحدة في Terminal."),
+        Entry(
             "{n}% of tasks",
             de: "{n} % der Aufgaben",
             tr: "görevlerin %{n} kadarı",

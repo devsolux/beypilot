@@ -189,7 +189,7 @@ The Mac app names the services that receive your data before it shares your scre
 | Live mode | The Live provider receives a continuous microphone stream and screen images while Live is on. To find a target it cannot find by name, Live can also send a screenshot to a second model (`grounder`, a Google model by default). The default is used only when Google is already your planner or Live provider; any other choice needs you to set `grounder`. |
 | Optional integrations | A [pointer server](#pointer-lane) receives the instruction and target app images. A connected [MCP client](#use-it-from-other-agents-mcp) can request screenshots and task details. |
 
-**To keep tasks on your computer**, use a model running on this device, local safety checks, and either typed requests or local speech recognition. Keep Live off, use the system voice and check the recipients before you begin. Choosing a local planner alone can leave other online services enabled.
+**To keep tasks on your computer**, use a model running on this device, local safety checks, and either typed requests or local speech recognition. Keep Live off, use the system voice and check the recipients before you begin. Choosing a local planner alone can leave other online services enabled. An Ollama model whose tag is `cloud` or ends in `-cloud` runs on ollama.com, not on your computer.
 
 **Passwords and sensitive information.** Beypilot skips secure field values when reading app controls. The Mac app masks detected password fields and withholds images if it cannot verify the focused field. Protection is limited for custom controls, Chromium browsers and fields outside the current focus. The Python `beypilot run` command lacks this masking. Close sensitive windows before sharing.
 

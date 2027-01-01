@@ -58,6 +58,14 @@ def test_a_hosted_planner_changes_nothing(env):
     assert (cfg.decider, cfg.stt, cfg.kept_local) == (HOSTED_DECIDER, HOSTED_STT, [])
 
 
+def test_an_ollama_cloud_model_adds_no_other_company_and_is_not_called_local(env):
+    """The notes said "your model ... runs on this computer"."""
+    cfg = load_config(overrides={"provider": "ollama:qwen3-vl:235b-cloud"})
+    assert (cfg.decider, cfg.stt) == ("local", "off")
+    assert len(cfg.kept_local) == 2
+    assert all("runs on ollama.com" in note and "on this computer," not in note for note in cfg.kept_local)
+
+
 def test_ollama_on_another_host_is_not_local(env):
     env.setenv("BEYPILOT_ALLOW_CLEARTEXT_BASE_URL", "1")
     env.setenv("BEYPILOT_OLLAMA_BASE_URL", "http://gpu-box.lan:11434/v1")

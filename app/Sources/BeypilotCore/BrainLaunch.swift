@@ -282,6 +282,10 @@ public enum BrainLaunch {
         let local = provider(named: "Local")
         let name = m.isEmpty ? local.defaultModel : m
         let command: [String: Message.Value] = ["command": .code("ollama pull \(name)")]
+        if ModelChoice.isOllamaCloud(name) {
+            return Message("This model runs in Ollama's cloud (ollama.com), not on this Mac. Install Ollama, then run {signin} and {command} once in Terminal.",
+                           command.merging(["signin": .code("ollama signin")]) { a, _ in a })
+        }
         return name == local.defaultModel
             ? Message("Ollama on this Mac. No key, no cloud. Install Ollama, then run {command} once in Terminal (a 3.3 GB download). Beypilot never downloads it for you.", command)
             : Message("Ollama on this Mac. No key, no cloud. Install Ollama, then run {command} once in Terminal. Beypilot never downloads it for you.", command)

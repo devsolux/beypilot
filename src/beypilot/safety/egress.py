@@ -16,6 +16,8 @@ the user's own configuration instead of taking the caller's word:
 - local ones that send nothing off this computer: the offline deciders, the
   scripted `fake` provider, and self-hosted servers (Ollama, LM Studio,
   vLLM, OpenAI-compatible, Nemotron) whose configured address is loopback.
+  An Ollama cloud model (`ollama:...-cloud`) is not local: it runs on
+  ollama.com.
 
 Anything else is refused with a ValueError that says what is allowed. It is
 never replaced by another backend.
@@ -25,7 +27,7 @@ from __future__ import annotations
 
 from urllib.parse import urlsplit
 
-from ..config import Config, _is_loopback, split_spec
+from ..config import Config, _is_loopback, is_cloud_model, split_spec
 
 # Deciders that never call out: the offline keyword check and the test fake.
 OFFLINE_DECIDERS = frozenset({"local", "heuristic", "none", "fake"})
@@ -57,7 +59,7 @@ def is_local(kind: str, spec: str, cfg: Config) -> bool:
         return vendor in SELF_HOSTED and _loopback_server(cfg, vendor)
     if vendor in OFFLINE_PROVIDERS:
         return True
-    return vendor in SELF_HOSTED and _loopback_server(cfg, vendor)
+    return vendor in SELF_HOSTED and _loopback_server(cfg, vendor) and not is_cloud_model(rest)
 
 
 # Speech-to-text that sends no audio anywhere: the scripted fake, and "off"
@@ -88,11 +90,16 @@ def keep_local(cfg: Config) -> list[str]:
     named (config file, BEYPILOT_* variable or flag, `cfg.named`) keeps
     what they named. Changes `cfg`; returns what it changed, in plain words.
     """
-    if not is_local("provider", cfg.provider, cfg):
+    vendor, model = split_spec(cfg.provider)
+    if is_local("provider", cfg.provider, cfg):
+        why = f"your model {cfg.provider} runs on this computer"
+    elif is_cloud_model(model) and is_local("provider", vendor, cfg):
+        # Choosing ollama.com is no choice of the company whose key happens to
+        # be in the environment either.
+        why = f"your model {cfg.provider} runs on ollama.com and you chose no other service"
+    else:
         return []
-    return keep_unnamed_local(
-        cfg, f"your model {cfg.provider} runs on this computer", "Settings > Voice, or --stt parakeet:v3"
-    )
+    return keep_unnamed_local(cfg, why, "Settings > Voice, or --stt parakeet:v3")
 
 
 def keep_unnamed_local(cfg: Config, why: str, voice_hint: str = "--stt parakeet:v3") -> list[str]:

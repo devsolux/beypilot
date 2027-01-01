@@ -104,4 +104,16 @@ import BeypilotTestSupport
         #expect(ModelChoice.mayImprove(provider: "Local", picks: picks))
         #expect(ModelChoice.mayImprove(provider: "Demo", picks: picks))
     }
+
+    /// An Ollama model tagged `cloud` runs on ollama.com.
+    @Test func aModelInOllamasCloudIsNotALocalModel() {
+        for name in ["qwen3-vl:235b-cloud", "minimax-m2:cloud", "someone/llava:13b-Cloud"] {
+            #expect(ModelChoice.isOllamaCloud(name), "\(name)")
+        }
+        for name in ["qwen3-vl:4b-instruct", "llava", "my-cloud", "my-cloud:7b", "cloud:7b", ""] {
+            #expect(!ModelChoice.isOllamaCloud(name), "\(name)")
+        }
+        #expect(ModelChoice.visionModel(["qwen3-vl:235b-cloud", "llava:13b"]) == "llava:13b")
+        #expect(pick(keys(), .missing, ["qwen3-vl:235b-cloud"]) == "fake:demo")
+    }
 }

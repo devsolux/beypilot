@@ -21,7 +21,8 @@ consent step:
 3. Any other provider with a key, in the app's Settings order, unless its
    default model failed a safety check in the benchmark (Gemini 3.1 Flash
    Lite did, so a Gemini key alone never makes it the default).
-4. Ollama on this computer, when a vision model is already pulled.
+4. Ollama on this computer, when a vision model is already pulled (not a
+   cloud model, which runs on ollama.com).
 5. The Demo model (`fake:demo`): no key, no network, dry run only.
 
 The slow checks (the Codex status command, Ollama's list) run only when no
@@ -34,6 +35,8 @@ import json
 from functools import lru_cache
 from importlib import resources
 from collections.abc import Callable
+
+from .config import is_cloud_model
 
 CHATGPT_SPEC = "chatgpt:default"
 DEMO_SPEC = "fake:demo"
@@ -121,8 +124,9 @@ def measured_safe_order(data: dict | None = None) -> list[str]:
 
 
 def vision_model(pulled: list[str]) -> str | None:
-    """The Local default when pulled, else the first pulled name that looks like a vision model."""
-    names = [n.strip() for n in pulled if n and n.strip()]
+    """The Local default when pulled, else the first pulled name that looks like
+    a vision model. Never a cloud model: this is the choice for "on this computer"."""
+    names = [n.strip() for n in pulled if n and n.strip() and not is_cloud_model(n)]
     if LOCAL_DEFAULT in names:
         return LOCAL_DEFAULT
     for name in names:

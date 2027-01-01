@@ -88,6 +88,16 @@ def test_vision_model_prefers_the_local_default_then_a_vision_name():
     assert first_model.vision_model(["llama3:8b", " "]) is None
 
 
+def test_an_ollama_cloud_model_is_never_the_model_on_this_computer():
+    """Ollama lists it like a pulled model and runs it on ollama.com."""
+    cloud = ["qwen3-vl:235b-cloud", "qwen3-vl:cloud"]
+    assert first_model.vision_model(cloud) is None
+    assert first_model.vision_model([*cloud, "qwen2.5vl:7b"]) == "qwen2.5vl:7b"
+    assert first_model.pick(keys(), lambda: False, lambda: cloud) == "fake:demo"
+    # Only the tag says so, not the name.
+    assert first_model.vision_model(["someone/cloud-vision:7b"]) == "someone/cloud-vision:7b"
+
+
 def test_the_app_uses_the_same_static_defaults_and_hints():
     launch = BRAIN_LAUNCH.read_text()
     for vendor, model in first_model.STATIC_DEFAULTS:

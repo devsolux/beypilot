@@ -48,10 +48,19 @@ public enum Disclosure {
     /// The planner's recipient as people read it: "OpenAI", or for a router
     /// that passes the request on, "OpenRouter (Google model)".
     public static func plannerName(provider: String, model: String?) -> String? {
+        if BrainLaunch.provider(named: provider).vendor == "ollama" { return model.flatMap(ollamaCompany) }
         guard let company = company(vendor: BrainLaunch.provider(named: provider).vendor) else { return nil }
         guard let model, let routed = modelCompany(model), routed != company else { return company }
         return "\(company) (\(routed) model)"
     }
+
+    /// Who runs an Ollama model besides the Ollama server: ollama.com for a
+    /// model in its cloud (`ModelChoice.isOllamaCloud`), nil for a pulled one.
+    private static func ollamaCompany(_ model: String) -> String? {
+        ModelChoice.isOllamaCloud(model) ? ollamaCloud : nil
+    }
+
+    static let ollamaCloud = "Ollama Cloud (ollama.com)"
 
     /// Brain specs that send nothing anywhere: the offline safety checks, the
     /// scripted fakes, push to talk turned off, the loopback Whisper server and
@@ -84,6 +93,7 @@ public enum Disclosure {
         if offlineSpecs.contains(vendor) { return nil }
         if vendor == "structured" { return recipient(spec: rest, baseURL: baseURL) }  // structured:<provider spec>
         if vendor == "jev" || vendor == "typesafe", rest.lowercased().hasPrefix("openrouter:") { return "OpenRouter" }
+        if vendor == "ollama", let cloud = ollamaCompany(rest) { return cloud }
         if let label = selfHosted[vendor] { return remoteServer(baseURL: baseURL(vendor), label: label) }
         guard let company = company(vendor: vendor) else { return vendor }
         if let routed = modelCompany(rest), routed != company { return "\(company) (\(routed) model)" }
@@ -119,7 +129,11 @@ public enum Disclosure {
         }
         add(deciderCompany(decider))
         if openAIKey { add("OpenAI") }
-        brainSpecs.forEach { add(recipient(spec: $0, baseURL: baseURL)) }
+        for name in brainSpecs.map({ recipient(spec: $0, baseURL: baseURL) }) {
+            add(name)
+            // The request still goes through the Ollama server, which may be another computer.
+            if name == ollamaCloud { add(localServer(baseURL: baseURL("ollama"))) }
+        }
         return out
     }
 
@@ -146,6 +160,7 @@ public enum Disclosure {
         case "jev", "typesafe": return rest.hasPrefix("openrouter:") ? "OpenRouter" : "TypeSafe"
         case "structured":
             guard let inner = rest.split(separator: ":").first else { return nil }
+            if inner.lowercased() == "ollama" { return ollamaCompany(String(rest.dropFirst(inner.count + 1))) }
             return inner.lowercased() == "openai" ? nil : company(vendor: String(inner))
         default: return nil  // local, heuristic, none, fake, nemotron, openai and its aliases
         }
@@ -253,11 +268,12 @@ public enum Disclosure {
         "If your speech setting cannot turn a push to talk into text, Apple's speech recognition does it on this Mac. Nothing is sent for that.")
 
     /// Who receives per-app notes: the planner only (they go into its prompt),
-    /// named as in `recipients`; for the Local model, its server when that is
-    /// not on this Mac. nil: they stay on this Mac.
+    /// named as in `recipients`; for the Local model, Ollama's cloud when it
+    /// runs there, else its server when that is not on this Mac. nil: they
+    /// stay on this Mac.
     public static func notesRecipient(provider: String, model: String?, localBaseURL: String?) -> String? {
-        if BrainLaunch.provider(named: provider).vendor == "ollama" { return localServer(baseURL: localBaseURL) }
-        return plannerName(provider: provider, model: model)
+        if let name = plannerName(provider: provider, model: model) { return name }
+        return BrainLaunch.provider(named: provider).vendor == "ollama" ? localServer(baseURL: localBaseURL) : nil
     }
 
     /// Per-app notes (Settings > Privacy), in "What leaves your Mac" and the notes section.

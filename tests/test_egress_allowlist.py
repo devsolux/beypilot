@@ -68,6 +68,23 @@ def test_a_self_hosted_server_off_this_computer_is_not_local():
         egress.check("decider", "nemotron", cfg)
 
 
+@pytest.mark.parametrize("model", ["qwen3-vl:235b-cloud", "qwen3-vl:cloud", "someone/vl:8B-Cloud"])
+def test_an_ollama_cloud_model_is_not_local(model):
+    """The server on this computer forwards it to ollama.com, so an MCP caller
+    may pick one only when the user configured it."""
+    for kind, spec in (
+        ("provider", f"ollama:{model}"),
+        ("decider", f"structured:ollama:{model}"),
+        ("provider", f"openai-compatible:{model}"),  # Ollama also answers there
+    ):
+        cfg = _cfg(base_urls={**Config().base_urls, "openai-compatible": "http://127.0.0.1:11434/v1"})
+        with pytest.raises(ValueError, match="not allowed"):
+            egress.check(kind, spec, cfg)
+    assert egress.check("provider", f"ollama:{model}", _cfg(provider=f"ollama:{model}"))
+    assert egress.check("provider", "ollama:cloud-helper:7b", _cfg())  # only the tag counts
+    assert egress.check("provider", "ollama:registry.example.com:5000/my-cloud", _cfg())  # a port, no tag
+
+
 def test_the_users_allowlist_widens_the_choice():
     cfg = _cfg(allowed_providers=["openrouter", "anthropic:claude-x"], allowed_deciders=["jev"])
     assert egress.check("provider", "openrouter:any/model", cfg)  # a vendor alone: any model

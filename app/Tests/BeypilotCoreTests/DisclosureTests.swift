@@ -213,6 +213,28 @@ import BeypilotTestSupport
         #expect(Disclosure.ollamaBaseURL(env: [:], configText: nil) == nil)
     }
 
+    /// Ollama passes a `cloud` model's requests on to ollama.com, also from this Mac.
+    @Test func aModelInOllamasCloudNamesIt() {
+        let cloud = "Ollama Cloud (ollama.com)", model = "qwen3-vl:235b-cloud"
+        func recipients(_ model: String, at url: String? = nil) -> [String] {
+            Disclosure.recipients(provider: "Local", model: model, liveProvider: nil, openAIKey: false, localBaseURL: url)
+        }
+        #expect(recipients(model) == [cloud])
+        #expect(recipients("qwen3-vl:4b-instruct").isEmpty)
+        #expect(recipients(model, at: "http://gpu-box.example.net/v1") == [cloud, "the Ollama server at gpu-box.example.net"])
+        #expect(Disclosure.recipient(spec: "ollama:\(model)") == cloud)
+        #expect(Disclosure.recipient(spec: "structured:ollama:\(model)") == cloud)
+        #expect(Disclosure.recipient(spec: "ollama:qwen3-vl:4b-instruct") == nil)
+        #expect(Disclosure.deciderCompany("structured:ollama:\(model)") == cloud)
+        // A hand-started brain whose Ollama runs on another computer: both see the request.
+        #expect(Disclosure.recipients(provider: "Demo", liveProvider: nil, openAIKey: false, brainSpecs: ["ollama:\(model)"],
+                                      baseURL: { _ in "http://gpu-box.example.net/v1" }) == [cloud, "the Ollama server at gpu-box.example.net"])
+        #expect(Disclosure.notesRecipient(provider: "Local", model: model, localBaseURL: nil) == cloud)
+        #expect(Disclosure.firstRun(recipients: recipients(model)).contains("to Ollama Cloud (ollama.com),"))
+        let hint = BrainLaunch.localPullHint(model: model)
+        #expect(hint.contains("ollama.com") && !hint.contains("no cloud") && hint.contains("ollama pull \(model)"))
+    }
+
     /// Stored as the accepted set, nil before the first acceptance.
     @Test func consentLoadsTheStoredSet() {
         let loaded = Disclosure.Consent(stored: ["OpenAI"])
