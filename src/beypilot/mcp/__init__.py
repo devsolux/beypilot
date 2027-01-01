@@ -15,7 +15,7 @@ from mcp.types import ImageContent, TextContent
 from starlette.responses import Response
 from pydantic import BaseModel, Field
 
-from ..config import load_config
+from ..config import ConfigError, load_config
 from ..server import Session, socket_path
 
 Mode = Literal["dry-run", "background", "drive", "guide"]
@@ -28,7 +28,7 @@ class LocalHTTP(MCPServer):
     def streamable_http_app(self, **kwargs):
         token = os.environ.get("BEYPILOT_MCP_TOKEN", "")
         if len(token) < 32 or not token.isascii() or not token.isprintable() or " " in token:
-            raise ValueError("Set BEYPILOT_MCP_TOKEN to a random token (32+ printable ASCII characters, no spaces)")
+            raise ConfigError("Set BEYPILOT_MCP_TOKEN to a random token (32+ printable ASCII characters, no spaces)")
         expected = ("Bearer " + token).encode()
         kwargs["stateless_http"] = True
         app = super().streamable_http_app(**kwargs)
@@ -130,9 +130,19 @@ class Bridge:
         try:
             writer.write(json.dumps(request).encode() + b"\n")
             await writer.drain()
-            response = json.loads(await reader.readline())
+            answer = await reader.readline()
+        except ConnectionError:
+            answer = b""
         finally:
             writer.close()
+        if not answer.endswith(b"\n"):
+            # The brain quit in the middle (Hub.cancel_control answers nothing
+            # then). Whether the lines ran is unknown, so never suggest a plain retry.
+            raise ValueError(
+                "Beypilot closed before it answered, so the request may have run. "
+                "Open Beypilot and check the screen before you send it again."
+            )
+        response = json.loads(answer)
         if token is not None and response.get("error") == "unauthorized":
             return {}  # endpoint file from an older run
         return response
@@ -150,11 +160,12 @@ def build(bridge=None, *, http=False):
 
     async def call(op, **args):
         """The brain rejects a bad request with a ValueError whose sentence names what
-        to fix. mcp shows the calling agent only a ToolError's text (any other
-        exception becomes a generic error), so that sentence goes out as one."""
+        to fix, and socket_path a control folder others can use with a PermissionError.
+        mcp shows the calling agent only a ToolError's text (any other exception becomes
+        a generic error), so that sentence goes out as one."""
         try:
             return await bridge.call(op, **args)
-        except ValueError as exc:
+        except (ValueError, PermissionError) as exc:
             raise ToolError(str(exc)) from exc
 
     server = LocalHTTP if http else MCPServer
@@ -234,18 +245,25 @@ def build(bridge=None, *, http=False):
     return m
 
 
+def http_port(address: str) -> int:
+    """The port of `--http 127.0.0.1:PORT`. No other address: the server shows
+    the screen and takes actions, so it never listens beyond this computer."""
+    host, _, port = address.rpartition(":")
+    if host == "127.0.0.1" and port.isascii() and port.isdigit() and 0 < int(port) < 65536:
+        return int(port)
+    raise ConfigError("--http takes 127.0.0.1 and a port, for example 127.0.0.1:8766")
+
+
 def run(http):
     if not http:
         return build().run()
-    host, port = http.rsplit(":", 1)
-    if host != "127.0.0.1":
-        raise ValueError("MCP HTTP requires 127.0.0.1")
+    port = http_port(http)
 
     async def serve_http():
         # A shared local brain must survive individual stateless HTTP requests.
         bridge = Bridge()
         try:
-            await build(bridge, http=True).run_streamable_http_async(host=host, port=int(port))
+            await build(bridge, http=True).run_streamable_http_async(host="127.0.0.1", port=port)
         finally:
             await bridge.close()
 
