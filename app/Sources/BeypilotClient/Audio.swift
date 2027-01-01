@@ -147,7 +147,7 @@ public protocol MicrophoneStreaming: AnyObject {
 /// Microphone -> 24 kHz mono PCM16 chunks. Starting it opens the mic (and may
 /// prompt for permission); nothing starts it until the user holds the talk key.
 public final class MicStreamer: MicrophoneStreaming {
-    let engine = AVAudioEngine()
+    private(set) var engine = AVAudioEngine()
     var converter: PCMConverter?
     var chunker = PCMChunker()
     public var onChunk: ((Data) -> Void)?
@@ -155,13 +155,23 @@ public final class MicStreamer: MicrophoneStreaming {
     public private(set) var running = false
     /// Core Audio device to open; nil = the system default input.
     public var deviceID: UInt32?
+    /// The device `engine` was last started for.
+    private var engineDevice: UInt32?
 
     public init() {}
 
     public static var permission: AVAuthorizationStatus { AVCaptureDevice.authorizationStatus(for: .audio) }
 
+    /// An engine's input stays on the device it was set to. Back on the
+    /// system default, a new engine starts without one and follows macOS.
+    func prepareEngine() {
+        if deviceID == nil, engineDevice != nil { engine = AVAudioEngine() }
+        engineDevice = deviceID
+    }
+
     public func start() throws {
         guard !running else { return }
+        prepareEngine()
         let input = engine.inputNode
         if var id = deviceID, let unit = input.audioUnit {
             // A device that vanished since Settings listed it: keep the default.

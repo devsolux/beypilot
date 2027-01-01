@@ -38,4 +38,22 @@ import Testing
         #expect(samples.count >= 960)  // at least one 40 ms packet at 24 kHz
         #expect(AudioLevel.rms(samples) > 0.1)
     }
+
+    /// The engine's input stays on the device it was set to. Back on the
+    /// system default, a new engine starts without one. Nothing is opened.
+    @Test func theSystemDefaultIsUsedAgainAfterAChosenDevice() {
+        let mic = MicStreamer()
+        let first = mic.engine
+        mic.prepareEngine()
+        #expect(mic.engine === first)
+        mic.deviceID = 42
+        mic.prepareEngine()
+        #expect(mic.engine === first)
+        mic.deviceID = nil
+        mic.prepareEngine()
+        #expect(mic.engine !== first)
+        let second = mic.engine
+        mic.prepareEngine()
+        #expect(mic.engine === second)
+    }
 }
