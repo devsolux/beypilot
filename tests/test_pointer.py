@@ -618,16 +618,43 @@ def test_mcp_point_tool_quotes_the_instruction():
     [("ws://127.0.0.1:8770/ws", None), ("ws://[::1]:8770/ws", None), ("wss://gpu.example.net/ws", True)],
 )
 def test_a_remote_dexter_server_goes_through_the_system_proxy(monkeypatch, url, proxy):
-    import websockets.asyncio.client
+    from beypilot.providers import _ws
 
     seen = {}
 
     async def connect(uri, **kwargs):
         seen.update(kwargs, uri=uri)
 
-    monkeypatch.setattr(websockets.asyncio.client, "connect", connect)
+    monkeypatch.setattr(_ws, "NoRedirect", connect)
     asyncio.run(DexterPointer(url)._open())
     assert seen["uri"] == url and seen["proxy"] is proxy
+
+
+def test_a_redirect_never_takes_the_app_images_to_another_server():
+    """websockets follows a redirect to any host: a pointer server on this
+    computer could send the target app's frames to one the user never named."""
+    from websockets.asyncio.server import serve
+    from websockets.datastructures import Headers
+    from websockets.http11 import Response
+
+    heard = []
+
+    async def elsewhere(ws):
+        heard.append(ws.request.path)
+
+    async def run():
+        async with serve(elsewhere, "127.0.0.1", 0) as other:
+            to = f"ws://localhost:{other.sockets[0].getsockname()[1]}/ws"
+
+            def redirect(connection, request):
+                return Response(307, "Temporary Redirect", Headers({"Location": to, "Content-Length": "0"}), b"")
+
+            async with serve(elsewhere, "127.0.0.1", 0, process_request=redirect) as srv:
+                with pytest.raises(PointerError, match="InvalidStatus"):
+                    await probe(f"ws://127.0.0.1:{srv.sockets[0].getsockname()[1]}/ws", key="k", timeout=10)
+
+    asyncio.run(asyncio.wait_for(run(), 20))
+    assert heard == []
 
 
 @pytest.mark.parametrize(

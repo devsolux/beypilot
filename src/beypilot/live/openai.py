@@ -12,16 +12,13 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
-import ssl
 from typing import Any
 from collections.abc import AsyncIterator, Sequence
 from urllib.parse import urlencode
 
-import certifi
-from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed
 
-from ..config import ws_proxy
+from ..providers._ws import connect, ws_url
 from ..providers.base import ProviderError
 from ..types import Frame, ToolSpec
 from .base import LiveEvent, Usage
@@ -85,7 +82,7 @@ class OpenAIRealtimeBackend:
         self._last_audio = 0
 
     def url(self) -> str:
-        return self.base_url.replace("https://", "wss://", 1) + "/realtime?" + urlencode({"model": self.model})
+        return ws_url(self.base_url) + "/realtime?" + urlencode({"model": self.model})
 
     def session_update(self, system: str, tools: Sequence[ToolSpec]) -> dict:
         audio_in: dict[str, Any] = {
@@ -113,13 +110,10 @@ class OpenAIRealtimeBackend:
         return {"type": "session.update", "session": session}
 
     async def connect(self, system: str, tools: Sequence[ToolSpec]) -> None:
-        url = self.url()
         self._cm = connect(
-            url,
-            ssl=ssl.create_default_context(cafile=certifi.where()),
+            self.url(),
             additional_headers={"Authorization": f"Bearer {self._key}"},
             max_size=16 << 20,
-            proxy=ws_proxy(url),
         )
         self._ws = await self._cm.__aenter__()
         await self._send(self.session_update(system, tools))

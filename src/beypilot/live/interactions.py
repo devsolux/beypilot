@@ -35,17 +35,14 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
-import ssl
 import time
 from io import BytesIO
 from typing import Any
 from collections.abc import AsyncIterator, Callable, Sequence
 
-import certifi
-from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed
 
-from ..config import ws_proxy
+from ..providers._ws import connect
 from ..providers.base import ProviderError
 from ..redact import redact
 from ..types import Frame, ToolSpec
@@ -175,14 +172,7 @@ class GeminiInteractionsBackend:
         return 0.0  # the keepalive never lets the session go idle
 
     async def _open(self) -> None:
-        ctx = ssl.create_default_context(cafile=certifi.where()) if self.url.startswith("wss://") else None
-        self._cm = self._connect(
-            self.url,
-            ssl=ctx,
-            additional_headers={"x-goog-api-key": self._key},
-            max_size=16 << 20,
-            proxy=ws_proxy(self.url),
-        )
+        self._cm = self._connect(self.url, additional_headers={"x-goog-api-key": self._key}, max_size=16 << 20)
         self._ws = await self._cm.__aenter__()
 
     async def connect(self, system: str, tools: Sequence[ToolSpec]) -> None:
