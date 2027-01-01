@@ -6,10 +6,11 @@ the config file that caused it.
 """
 
 from codecs import BOM_UTF8
+from dataclasses import fields
 
 import pytest
 
-from beypilot.config import ConfigError, load_config
+from beypilot.config import Config, ConfigError, load_config
 
 
 def write(tmp_path, text: str):
@@ -38,6 +39,15 @@ def test_quoted_number_is_rejected_at_load_time(tmp_path):
     # with 'can only concatenate str (not "int") to str'.
     with pytest.raises(ValueError, match="max_turns"):
         load_config(write(tmp_path, 'max_turns = "6"\n'))
+
+
+@pytest.mark.parametrize("value", ["nan", "-nan", "inf", "-inf"])
+@pytest.mark.parametrize("key", [f.name for f in fields(Config) if isinstance(f.default, float)])
+def test_a_number_that_is_not_finite_is_rejected(tmp_path, key, value):
+    """TOML has nan and inf. `risk_threshold = nan` let every action run without
+    asking: no risk score is >= nan."""
+    with pytest.raises(ConfigError, match=f"{key}' must be a finite number"):
+        load_config(write(tmp_path, f"{key} = {value}\n"))
 
 
 def test_string_for_a_list_field_is_rejected(tmp_path):

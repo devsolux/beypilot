@@ -386,7 +386,9 @@ def _checked(key: str, current: Any, value: Any) -> Any:
     elif isinstance(current, float):
         expected, ok = "a number", isinstance(value, (int, float)) and not isinstance(value, bool)
         if ok:
+            # TOML has nan and inf. No risk is >= nan, so nothing would ask.
             value = float(value)
+            expected, ok = "a finite number", math.isfinite(value)
     elif isinstance(current, str):
         expected, ok = "a string", isinstance(value, str)
     elif isinstance(current, list):
